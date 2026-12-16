@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  Award,
   BookOpen,
   CalendarClock,
   CheckCircle2,
@@ -45,6 +46,7 @@ export function CourseViewerClient({
   userRole,
   course,
   initialEnrollment,
+  initialCertificate,
 }: {
   userRole: "TRAINEE" | "TRAINER" | "ADMIN";
   course: {
@@ -95,9 +97,15 @@ export function CourseViewerClient({
     progressPct: number;
     completedModuleIds: string[];
   } | null;
+  initialCertificate: {
+    certificateCode: string;
+    scorePct: number;
+    issuedAt: string;
+  } | null;
 }) {
   const { locale } = useLanguage();
   const [enrollment, setEnrollment] = useState(initialEnrollment);
+  const [certificate, setCertificate] = useState(initialCertificate);
   const [activeModuleId, setActiveModuleId] = useState(
     course.modules[0]?.id ?? ""
   );
@@ -153,6 +161,13 @@ export function CourseViewerClient({
           progressPct: data.enrollment.progressPct,
           completedModuleIds: data.completedModuleIds,
         });
+        if (data.certificate) {
+          setCertificate({
+            certificateCode: data.certificate.certificateCode,
+            scorePct: data.certificate.scorePct,
+            issuedAt: data.certificate.issuedAt,
+          });
+        }
       }
     } finally {
       setBusy(false);
@@ -294,6 +309,35 @@ export function CourseViewerClient({
       </div>
 
       {/* Main Layout: Module Sidebar + Active Module Player */}
+      {certificate && (
+        <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-400 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Award className="w-7 h-7 text-emerald-700 shrink-0" />
+            <div>
+              <div className="font-bold text-sm text-emerald-950">
+                {locale === "hi"
+                  ? "बधाई हो! आपका सत्यापित MoES/IMD प्रमाणपत्र जारी हो गया है"
+                  : "Certificate Issued! Closed-Loop Completion Verified"}
+              </div>
+              <div className="text-xs text-emerald-800 font-mono">
+                {certificate.certificateCode} • Score {certificate.scorePct}%
+              </div>
+            </div>
+          </div>
+          <Link
+            href={`/certificates/${certificate.certificateCode}`}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shrink-0"
+          >
+            <Award className="w-4 h-4" />
+            <span>
+              {locale === "hi"
+                ? "PDF / QR प्रमाणपत्र देखें"
+                : "View / Download PDF Certificate"}
+            </span>
+          </Link>
+        </div>
+      )}
+
       <div className="grid lg:grid-cols-12 gap-6">
         <div className="lg:col-span-4 space-y-5">
           {/* Modules List */}

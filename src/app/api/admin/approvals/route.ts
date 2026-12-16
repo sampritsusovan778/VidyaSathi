@@ -1,17 +1,11 @@
 import { NextResponse } from "next/server";
-import { ApprovalStatus } from "@prisma/client";
-import { getCurrentUser } from "@/lib/auth";
+import { ApprovalStatus, Role } from "@prisma/client";
+import { requireApprovedUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
-  const currentUser = await getCurrentUser();
-  if (
-    !currentUser ||
-    currentUser.role !== "ADMIN" ||
-    currentUser.approvalStatus !== "APPROVED"
-  ) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const { errorResponse } = await requireApprovedUser(["ADMIN"]);
+  if (errorResponse) return errorResponse;
 
   const users = await prisma.user.findMany({
     select: {
@@ -33,47 +27,87 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
-  const currentUser = await getCurrentUser();
-  if (
-    !currentUser ||
-    currentUser.role !== "ADMIN" ||
-    currentUser.approvalStatus !== "APPROVED"
-  ) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
+  const { user: currentUser, errorResponse } = await requireApprovedUser(["ADMIN"]);
+  if (errorResponse || !currentUser) return errorResponse!;
 
   const body = await request.json().catch(() => ({}));
-  const userId = String(body.userId || "");
-  const statusStr = String(body.approvalStatus || "").toUpperCase();
+  const userId = String(body.userId || "").trim();
+  const statusStr = body.approvalStatus
+    ? String(body.approvalStatus).toUpperCase()
+    : null;
+  const roleStr = body.role ? String(body.role).toUpperCase() : null;
 
-  if (
-    !userId ||
-    !["APPROVED", "REJECTED", "PENDING"].includes(statusStr)
-  ) {
+  if (!userId || (!statusStr && !roleStr)) {
     return NextResponse.json(
-      { error: "Valid userId and approvalStatus required." },
+      { error: "userId and either approvalStatus or role are required." },
       { status: 400 }
     );
   }
 
   if (userId === currentUser.id) {
     return NextResponse.json(
-      { error: "Cannot change your own admin approval status." },
+      { error: "Cannot alter your own active Admin status or role." },
       { status: 400 }
     );
   }
 
+  if (statusStr && !["APPROVED", "REJECTED", "PENDING"].includes(statusStr)) {
+    return NextResponse.json(
+      { error: "Invalid approvalStatus." },
+      { status: 400 }
+    );
+  }
+
+  if (roleStr && !["TRAINEE", "TRAINER", "ADMIN"].includes(roleStr)) {
+    return NextResponse.json({ error: "Invalid role." }, { status: 400 });
+  }
+
   const updated = await prisma.user.update({
     where: { id: userId },
-    data: { approvalStatus: statusStr as ApprovalStatus },
+    data: {
+      ...(statusStr ? { approvalStatus: statusStr as ApprovalStatus } : {}),
+      ...(roleStr ? { role: roleStr as Role } : {}),
+    },
     select: {
       id: true,
       email: true,
       name: true,
+      nameHi: true,
       role: true,
       approvalStatus: true,
+      department: true,
+      cadre: true,
+      employeeCode: true,
+      createdAt: true,
     },
   });
+
+  // Ensure matching profile record exists when role changes
+  if (roleStr === "TRAINEE") {
+    await prisma.traineeProfile.upsert({
+      where: { userId },
+      update: {},
+      create: {
+        userId,
+        qualifications: "Meteorological Officer",
+        workExperience: "IMD Service",
+        interests: "Operational Meteorology",
+        skills: "Weather Forecasting",
+      },
+    });
+  } else if (roleStr === "TRAINER") {
+    await prisma.trainerProfile.upsert({
+      where: { userId },
+      update: {},
+      create: {
+        userId,
+        qualifications: "Senior Meteorological Faculty",
+        experienceYears: 5,
+        subjectExpertiseTags: "Doppler Radar, Meteorology",
+        rating: 4.8,
+      },
+    });
+  }
 
   return NextResponse.json({ user: updated });
 }

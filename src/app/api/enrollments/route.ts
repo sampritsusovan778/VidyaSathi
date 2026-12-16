@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApprovedUser } from "@/lib/auth";
+import { maybeIssueCourseCertificate } from "@/lib/certificates";
 import { prisma } from "@/lib/prisma";
 import { computeTraineeCompetencyProfile } from "@/lib/competency";
 
@@ -107,11 +108,14 @@ export async function PATCH(request: Request) {
     },
   });
 
+  const certResult = await maybeIssueCourseCertificate(user.id, courseId);
   const competencyProfile = await computeTraineeCompetencyProfile(user.id);
 
   return NextResponse.json({
     enrollment: updated,
     completedModuleIds: completedIds,
     competencyProfile,
+    certificate: certResult.certificate,
+    certificateIssued: certResult.issued,
   });
 }

@@ -59,7 +59,13 @@ export default async function TraineePage() {
       },
       orderBy: { createdAt: "desc" },
     }),
-    prisma.certificate.count({ where: { userId: user.id } }),
+    prisma.certificate.findMany({
+      where: { userId: user.id },
+      include: {
+        course: { select: { code: true, title: true, titleHi: true } },
+      },
+      orderBy: { issuedAt: "desc" },
+    }),
   ]);
 
   let parsedCerts: string[] = [];
@@ -168,7 +174,15 @@ export default async function TraineePage() {
         trainerNameHi: r.trainer.nameHi,
         courseCode: r.course?.code ?? null,
       }))}
-      certificatesCount={certificatesCount}
+      certificatesCount={certificatesCount.length}
+      earnedCertificates={certificatesCount.map((cert) => ({
+        certificateCode: cert.certificateCode,
+        scorePct: cert.scorePct,
+        issuedAt: cert.issuedAt.toISOString(),
+        courseCode: cert.course.code,
+        courseTitle: cert.course.title,
+        courseTitleHi: cert.course.titleHi,
+      }))}
     />
   );
 }

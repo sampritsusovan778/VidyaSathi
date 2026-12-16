@@ -62,6 +62,14 @@ export default async function CourseViewerPage({
         })
       : null;
 
+  const existingCertificate =
+    user.role === "TRAINEE"
+      ? await prisma.certificate.findUnique({
+          where: { userId_courseId: { userId: user.id, courseId: course.id } },
+          select: { certificateCode: true, scorePct: true, issuedAt: true },
+        })
+      : null;
+
   let completedModuleIds: string[] = [];
   if (enrollment?.completedModuleIds) {
     try {
@@ -144,6 +152,15 @@ export default async function CourseViewerPage({
               status: enrollment.status,
               progressPct: enrollment.progressPct,
               completedModuleIds,
+            }
+          : null
+      }
+      initialCertificate={
+        existingCertificate
+          ? {
+              certificateCode: existingCertificate.certificateCode,
+              scorePct: existingCertificate.scorePct,
+              issuedAt: existingCertificate.issuedAt.toISOString(),
             }
           : null
       }

@@ -27,28 +27,28 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Learning Management System (LMS)
 
-- [ ] **LMS-01**: Learner can browse, search, and filter courses by competency domain, department, and enrollment/completion status
-- [ ] **LMS-02**: Learner can open a course, consume structured modules (video/reading/SOP brief), and persist module-by-module completion progress
-- [ ] **LMS-03**: Learner can take an end-of-course assessment quiz with instant scoring and pass/fail evaluation
+- [x] **LMS-01**: Learner can browse, search, and filter courses by competency domain, department, and enrollment/completion status
+- [x] **LMS-02**: Learner can open a course, consume structured modules (video/reading/SOP brief), and persist module-by-module completion progress
+- [x] **LMS-03**: Learner can take an end-of-course assessment quiz with instant scoring and pass/fail evaluation
 
 ### Trainer / Content Creator Studio
 
-- [ ] **TRN-01**: Trainer can create and edit courses with bilingual metadata and map them to target competencies and cadres
-- [ ] **TRN-02**: Trainer can add, edit, and order structured learning modules inside a course
-- [ ] **TRN-03**: Trainer can create multiple-choice assessment questions and configure the passing score threshold
+- [x] **TRN-01**: Trainer can create and edit courses with bilingual metadata and map them to target competencies and cadres
+- [x] **TRN-02**: Trainer can add, edit, and order structured learning modules inside a course
+- [x] **TRN-03**: Trainer can create multiple-choice assessment questions and configure the passing score threshold
 
 ### Verifiable Certification
 
-- [ ] **CERT-01**: System automatically creates a persisted certificate record with a unique verification code when a learner passes a course
-- [ ] **CERT-02**: Learner can view and export/print a formatted PDF certificate containing an embedded verification QR code
-- [ ] **CERT-03**: Anyone can validate a certificate via QR link or verification ID lookup backed by real database records
+- [x] **CERT-01**: System automatically creates a persisted certificate record with a unique verification code when a learner passes a course
+- [x] **CERT-02**: Learner can view and export/print a formatted PDF certificate containing an embedded verification QR code
+- [x] **CERT-03**: Anyone can validate a certificate via QR link or verification ID lookup backed by real database records
 
 ### Nodal Officer Analytics & Demo Readiness
 
-- [ ] **ANLY-01**: Admin/Nodal Officer can view live KPIs for active learners, course enrollments, completion rate, and issued certificates
-- [ ] **ANLY-02**: Admin/Nodal Officer can inspect a live department/cadre × competency heatmap that reflects baseline quizzes and course completions
-- [ ] **ANLY-03**: Admin/Nodal Officer can monitor training compliance across departments and filter gaps by cadre or competency
-- [ ] **DEMO-01**: Complete closed-loop demo flow (Baseline Quiz → Learning Path → Course Completion → QR Certificate → Live Heatmap update) works seamlessly on seeded data
+- [x] **ANLY-01**: Admin/Nodal Officer can view live KPIs for active learners, course enrollments, completion rate, and issued certificates
+- [x] **ANLY-02**: Admin/Nodal Officer can inspect a live department/cadre × competency heatmap that reflects baseline quizzes and course completions
+- [x] **ANLY-03**: Admin/Nodal Officer can monitor training compliance across departments and filter gaps by cadre or competency
+- [x] **DEMO-01**: Complete closed-loop demo flow (Baseline Quiz → Learning Path → Course Completion → QR Certificate → Live Heatmap update) works seamlessly on seeded data
 
 ## v2 Requirements
 
@@ -90,19 +90,19 @@ Which phases cover which requirements. Updated during roadmap creation.
 | COMP-02 | Phase 2 | Complete |
 | COMP-03 | Phase 2 | Complete |
 | COMP-04 | Phase 2 | Complete |
-| LMS-01 | Phase 3 | Pending |
-| LMS-02 | Phase 3 | Pending |
-| LMS-03 | Phase 3 | Pending |
-| TRN-01 | Phase 3 | Pending |
-| TRN-02 | Phase 3 | Pending |
-| TRN-03 | Phase 3 | Pending |
-| CERT-01 | Phase 3 | Pending |
-| CERT-02 | Phase 3 | Pending |
-| CERT-03 | Phase 3 | Pending |
-| ANLY-01 | Phase 4 | Pending |
-| ANLY-02 | Phase 4 | Pending |
-| ANLY-03 | Phase 4 | Pending |
-| DEMO-01 | Phase 4 | Pending |
+| LMS-01 | Phase 3 | Complete |
+| LMS-02 | Phase 3 | Complete |
+| LMS-03 | Phase 3 | Complete |
+| TRN-01 | Phase 3 | Complete |
+| TRN-02 | Phase 3 | Complete |
+| TRN-03 | Phase 3 | Complete |
+| CERT-01 | Phase 3 | Complete |
+| CERT-02 | Phase 3 | Complete |
+| CERT-03 | Phase 3 | Complete |
+| ANLY-01 | Phase 4 | Complete |
+| ANLY-02 | Phase 4 | Complete |
+| ANLY-03 | Phase 4 | Complete |
+| DEMO-01 | Phase 4 | Complete |
 
 **Coverage:**
 - v1 requirements: 22 total

@@ -61,6 +61,7 @@ export function TraineeDashboardClient({
   assessments,
   libraryResources,
   certificatesCount,
+  earnedCertificates,
 }: {
   user: {
     name: string;
@@ -121,6 +122,14 @@ export function TraineeDashboardClient({
     courseCode: string | null;
   }>;
   certificatesCount: number;
+  earnedCertificates: Array<{
+    certificateCode: string;
+    scorePct: number;
+    issuedAt: string;
+    courseCode: string;
+    courseTitle: string;
+    courseTitleHi: string;
+  }>;
 }) {
   const { locale } = useLanguage();
   const router = useRouter();
@@ -337,6 +346,43 @@ export function TraineeDashboardClient({
       {/* TAB 1: OVERVIEW, COMPETENCY GAPS & PERSONALIZED LEARNING PATH */}
       {activeTab === "OVERVIEW" && (
         <div className="space-y-6">
+          {earnedCertificates.length > 0 && (
+            <div className="bg-white rounded-2xl border border-emerald-200 p-6 shadow-sm space-y-3">
+              <div className="flex items-center gap-2 text-emerald-800">
+                <Award className="w-5 h-5" />
+                <h3 className="font-bold text-base">
+                  {locale === "hi"
+                    ? "अर्जित सत्यापित प्रमाणपत्र (PDF / QR)"
+                    : "Earned Verifiable Certificates (PDF / QR)"}
+                </h3>
+              </div>
+              <div className="grid sm:grid-cols-2 gap-3">
+                {earnedCertificates.map((cert) => (
+                  <div
+                    key={cert.certificateCode}
+                    className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div>
+                      <div className="text-xs font-mono font-bold text-emerald-800">
+                        {cert.certificateCode} • {cert.scorePct}%
+                      </div>
+                      <div className="font-semibold text-sm text-slate-900 mt-0.5">
+                        {cert.courseCode}:{" "}
+                        {locale === "hi" ? cert.courseTitleHi : cert.courseTitle}
+                      </div>
+                    </div>
+                    <Link
+                      href={`/certificates/${cert.certificateCode}`}
+                      className="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shrink-0 text-center"
+                    >
+                      {locale === "hi" ? "PDF / QR खोलें" : "View PDF / QR"}
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Baseline Quiz Callout */}
           <div className="bg-gradient-to-r from-[#0c2d57] to-[#1a5296] text-white rounded-2xl p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">

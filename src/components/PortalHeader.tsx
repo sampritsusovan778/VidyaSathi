@@ -10,6 +10,7 @@ import {
   LogIn,
   LogOut,
   Menu,
+  QrCode,
   ShieldCheck,
   UserPlus,
   X,
@@ -120,6 +121,18 @@ export function PortalHeader({ user }: { user: HeaderUser | null }) {
               {t.navHome}
             </Link>
 
+            <Link
+              href="/verify"
+              className={`inline-flex items-center gap-1 px-3 py-2 rounded-md text-sm font-medium transition ${
+                pathname.startsWith("/verify")
+                  ? "bg-blue-50 text-[#0c2d57]"
+                  : "text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              <QrCode className="w-4 h-4 text-[#15803d]" />
+              <span>{locale === "hi" ? "सत्यापन" : "Verify Cert"}</span>
+            </Link>
+
             {user ? (
               <>
                 <Link
@@ -212,6 +225,13 @@ export function PortalHeader({ user }: { user: HeaderUser | null }) {
               className="block px-3 py-2 rounded-md text-sm font-medium text-slate-800 hover:bg-slate-100"
             >
               {t.navHome}
+            </Link>
+            <Link
+              href="/verify"
+              onClick={() => setMobileOpen(false)}
+              className="block px-3 py-2 rounded-md text-sm font-medium text-slate-800 hover:bg-slate-100"
+            >
+              {locale === "hi" ? "प्रमाणपत्र सत्यापन" : "Verify Certificate"}
             </Link>
             {user ? (
               <>

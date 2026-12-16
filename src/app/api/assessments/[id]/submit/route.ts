@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApprovedUser } from "@/lib/auth";
+import { maybeIssueCourseCertificate } from "@/lib/certificates";
 import { computeTraineeCompetencyProfile } from "@/lib/competency";
 import { prisma } from "@/lib/prisma";
 
@@ -120,6 +121,17 @@ export async function POST(
     });
   }
 
+  let certificate = null;
+  let certificateIssued = false;
+  if (passed && assessment.courseId) {
+    const certRes = await maybeIssueCourseCertificate(
+      user.id,
+      assessment.courseId
+    );
+    certificate = certRes.certificate;
+    certificateIssued = certRes.issued;
+  }
+
   const competencyProfile = await computeTraineeCompetencyProfile(user.id);
 
   return NextResponse.json(
@@ -129,6 +141,8 @@ export async function POST(
       totalQuestions: assessment.questions.length,
       review,
       competencyProfile,
+      certificate,
+      certificateIssued,
     },
     { status: 201 }
   );

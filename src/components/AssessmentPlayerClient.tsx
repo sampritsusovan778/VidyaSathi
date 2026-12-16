@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowLeft,
+  Award,
   CalendarClock,
   CheckCircle2,
   ClipboardCheck,
@@ -86,6 +87,7 @@ export function AssessmentPlayerClient({
     competencies: CompetencyStatus[];
     recommendations: RecommendedCourse[];
   } | null>(null);
+  const [issuedCertCode, setIssuedCertCode] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -154,6 +156,9 @@ export function AssessmentPlayerClient({
           competencies: data.competencyProfile.competencies,
           recommendations: data.competencyProfile.recommendations,
         });
+      }
+      if (data.certificate?.certificateCode) {
+        setIssuedCertCode(data.certificate.certificateCode);
       }
     } finally {
       setSubmitting(false);
@@ -285,6 +290,35 @@ export function AssessmentPlayerClient({
       )}
 
       {/* Baseline Skill Gap & Personalized Recommendations Output */}
+      {issuedCertCode && (
+        <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-400 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Award className="w-7 h-7 text-emerald-700 shrink-0" />
+            <div>
+              <div className="font-bold text-sm text-emerald-950">
+                {locale === "hi"
+                  ? "सत्यापित PDF/QR प्रमाणपत्र जारी हो गया है!"
+                  : "Verifiable PDF/QR Certificate Issued!"}
+              </div>
+              <div className="text-xs font-mono text-emerald-800">
+                {issuedCertCode}
+              </div>
+            </div>
+          </div>
+          <Link
+            href={`/certificates/${issuedCertCode}`}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shrink-0"
+          >
+            <Award className="w-4 h-4" />
+            <span>
+              {locale === "hi"
+                ? "प्रमाणपत्र देखें / डाउनलोड करें"
+                : "View / Download PDF Certificate"}
+            </span>
+          </Link>
+        </div>
+      )}
+
       {competencyResult && (
         <div className="bg-white rounded-2xl border border-emerald-200 p-6 shadow-sm space-y-4">
           <div className="flex items-center gap-2 text-[#0c2d57]">

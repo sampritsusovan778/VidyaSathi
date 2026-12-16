@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser, getRoleDashboardPath } from "@/lib/auth";
+import { getAdminAnalytics } from "@/lib/analytics";
+import { rankTrainersForTopic } from "@/lib/competency-mapping";
 import { prisma } from "@/lib/prisma";
 import { AdminDashboardClient } from "@/components/AdminDashboardClient";
 
@@ -11,27 +13,34 @@ export default async function AdminPage() {
   if (user.approvalStatus !== "APPROVED") redirect("/pending-approval");
   if (user.role !== "ADMIN") redirect(getRoleDashboardPath(user.role));
 
-  const [users, coursesCount, competenciesCount, certificatesCount] =
-    await Promise.all([
-      prisma.user.findMany({
-        select: {
-          id: true,
-          email: true,
-          name: true,
-          nameHi: true,
-          role: true,
-          approvalStatus: true,
-          department: true,
-          cadre: true,
-          employeeCode: true,
-          createdAt: true,
-        },
-        orderBy: [{ approvalStatus: "asc" }, { createdAt: "desc" }],
-      }),
-      prisma.course.count(),
-      prisma.competency.count(),
-      prisma.certificate.count(),
-    ]);
+  const [users, courses, notices, analytics, initialMapping] = await Promise.all([
+    prisma.user.findMany({
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        nameHi: true,
+        role: true,
+        approvalStatus: true,
+        department: true,
+        cadre: true,
+        employeeCode: true,
+        createdAt: true,
+      },
+      orderBy: [{ approvalStatus: "asc" }, { createdAt: "desc" }],
+    }),
+    prisma.course.findMany({
+      include: {
+        trainer: { select: { id: true, name: true, nameHi: true } },
+      },
+      orderBy: { code: "asc" },
+    }),
+    prisma.homepageNotice.findMany({
+      orderBy: [{ isPinned: "desc" }, { publishedAt: "desc" }],
+    }),
+    getAdminAnalytics(),
+    rankTrainersForTopic({ subject: "Doppler Radar Meteorology" }),
+  ]);
 
   return (
     <AdminDashboardClient
@@ -46,11 +55,29 @@ export default async function AdminPage() {
         ...u,
         createdAt: u.createdAt.toISOString(),
       }))}
-      counts={{
-        courses: coursesCount,
-        competencies: competenciesCount,
-        certificates: certificatesCount,
-      }}
+      initialCourses={courses.map((c) => ({
+        id: c.id,
+        code: c.code,
+        title: c.title,
+        titleHi: c.titleHi,
+        subject: c.subject,
+        trainerId: c.trainerId,
+        trainerName: c.trainer.name,
+      }))}
+      initialNotices={notices.map((n) => ({
+        id: n.id,
+        category: n.category,
+        title: n.title,
+        titleHi: n.titleHi,
+        summary: n.summary,
+        summaryHi: n.summaryHi,
+        badge: n.badge,
+        badgeHi: n.badgeHi,
+        isPinned: n.isPinned,
+        publishedAt: n.publishedAt.toISOString(),
+      }))}
+      initialAnalytics={analytics}
+      initialMatches={initialMapping.matches}
     />
   );
 }
