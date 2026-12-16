@@ -10,7 +10,7 @@ Capacity Connect (VidyaSathi) is built across four focused vertical-MVP phases i
 - Integer phases (1, 2, 3, 4): Planned milestone work
 - Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
 
-- [ ] **Phase 1: Foundation, Personas & Bilingual Shell** - Next.js + Prisma/SQLite data model, public-sector seed data, three-role switcher, and English/Hindi UI toggle
+- [x] **Phase 1: Foundation, Personas & Bilingual Shell** - Next.js + Prisma/SQLite data model, public-sector seed data, three-role switcher, and English/Hindi UI toggle
 - [ ] **Phase 2: Competency Baseline & Personalized Learning Paths** - Role-based baseline diagnostic quiz, skill-gap scoring, and auto-recommended learning paths
 - [ ] **Phase 3: LMS Delivery, Trainer Studio & QR Certification** - Course catalog, module player, course assessments, Trainer authoring studio, and verifiable PDF/QR certificates
 - [ ] **Phase 4: Nodal Officer Analytics & Closed-Loop Polish** - Live department/cadre competency heatmap, compliance tracking, and end-to-end demo verification
@@ -72,7 +72,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation, Personas & Bilingual Shell | 0/TBD | Not started | - |
+| 1. Foundation, Personas & Bilingual Shell | 1/1 | Complete | 2026-12-16 |
 | 2. Competency Baseline & Personalized Learning Paths | 0/TBD | Not started | - |
 | 3. LMS Delivery, Trainer Studio & QR Certification | 0/TBD | Not started | - |
 | 4. Nodal Officer Analytics & Closed-Loop Polish | 0/TBD | Not started | - |

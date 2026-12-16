@@ -2,11 +2,11 @@
 
 ## What This Is
 
-Capacity Connect (VidyaSathi) is a centralized web-based Digital Capacity Building and Learning Management Portal built for government and public-sector organizations—supporting civil servants, educators, and field staff. It unifies role-based competency gap assessments, personalized LMS course delivery with verifiable QR/PDF certificates, trainer content authoring, and Nodal Officer analytics in a bilingual (English + Hindi) web platform.
+Capacity Connect (VidyaSathi) is a centralized web-based Digital Capacity Building and Learning Management Portal built for **SIH PS 26075 — Ministry of Earth Sciences (MoES) & India Meteorological Department (IMD)**. It supports meteorologists, trainees, field observers, trainers, and administrators by unifying secure role-based access (with Admin approval gating), competency gap assessments, personalized LMS course delivery with verifiable QR/PDF certificates, trainer content & library authoring, and Admin/Nodal Officer analytics in a bilingual (English + Hindi) Indian government portal.
 
 ## Core Value
 
-Closed-loop capacity building works end-to-end: a Learner takes a role-based competency baseline quiz, receives an auto-recommended personalized learning path, completes a course to earn a verifiable PDF/QR certificate, and immediately updates the Admin/Nodal Officer's live competency heatmap.
+Closed-loop capacity building works end-to-end: a Trainee takes a role-based competency baseline quiz, receives an auto-recommended personalized learning path, completes an IMD course to earn a verifiable PDF/QR certificate, and immediately updates the Admin/Nodal Officer's live competency heatmap.
 
 ## Requirements
 
@@ -16,14 +16,15 @@ Closed-loop capacity building works end-to-end: a Learner takes a role-based com
 
 ### Active
 
-- [ ] Three-role portal experience: Learner (official/staff), Trainer/Content Creator, and Admin/Nodal Officer
+- [ ] Secure real signup & login (hashed passwords + signed HTTP-only session cookies) across three roles (`TRAINEE`, `TRAINER`, `ADMIN`) with Admin approval status (`PENDING` / `APPROVED` / `REJECTED`) gating dashboard access, plus 1-click Demo Credentials autofill on login
+- [ ] Complete relational SQLite/Prisma schema covering Users, TraineeProfile, TrainerProfile, Competencies, Courses, Modules, TrainerLibraryResource, Enrollments, Assessments, Questions, Submissions, Feedback, Certificates, and HomepageNotice
+- [ ] Authentic MoES / IMD seed data (Doppler Radar Meteorology, Tropical Cyclone Forecasting, Numerical Weather Prediction, Agrometeorology, Satellite Meteorology)
 - [ ] Role-based competency framework and baseline skill-gap quiz that auto-recommends courses and builds personalized learning paths
-- [ ] Course and module LMS with structured lessons (video/document/quiz), progress tracking, and completion assessments
+- [ ] Course and module LMS with structured lessons (recorded lectures, PPTs, PDFs/study materials), progress tracking, and timed MCQ assessments
 - [ ] Verifiable PDF/QR certificates generated on course completion with a verification lookup view
-- [ ] Trainer/Content Creator workspace to author courses, modules, quizzes, and map modules to competencies
-- [ ] Admin/Nodal Officer analytics dashboard with training completion rates, department/cadre competency heatmaps, and compliance tracking
-- [ ] Bilingual UI toggle supporting English and Hindi across core portal views
-- [ ] Realistic public-sector seed data enabling immediate end-to-end hackathon demonstration
+- [ ] Trainer/Content Creator workspace to author courses, modules, library resources, quizzes, and map modules to competencies
+- [ ] Admin/Nodal Officer analytics dashboard with user approval management, training completion rates, division/cadre competency heatmaps, and compliance tracking
+- [ ] Bilingual UI toggle supporting English and Hindi across core portal views and dynamic homepage notices (announcements, notifications, achievements, newly added content)
 
 ### Out of Scope
 
@@ -34,9 +35,9 @@ Closed-loop capacity building works end-to-end: a Learner takes a role-based com
 
 ## Context
 
-- Target audience: Government and public-sector capacity building (civil servants, educators, field staff) across departments and cadres.
-- Delivery context: Hackathon / competition prototype in `d:\VidyaSathi` requiring a polished, cohesive end-to-end demo backed by real local persistence and realistic seed data.
-- Localization: English + Hindi toggle tailored to Indian public-sector capacity building (`VidyaSathi`).
+- Target organization: **SIH PS 26075 — Ministry of Earth Sciences (MoES) & India Meteorological Department (IMD)** serving trainees, meteorological observers, scientists, trainers, and administrators.
+- Delivery context: Hackathon / competition prototype in `d:\VidyaSathi` requiring real authentication + approval gating, a polished Indian government portal UX, realistic IMD/MoES seed data, and zero-friction local setup.
+- Localization: Persistent English + Hindi toggle tailored to MoES / IMD capacity building (`VidyaSathi — CAPACITY CONNECT`).
 
 ## Constraints
 

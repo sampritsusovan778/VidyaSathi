@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+:root {
+  --gov-navy: #0c2d57;
+  --gov-blue: #154c8a;
+  --gov-saffron: #ea580c;
+  --gov-green: #15803d;
+  --gov-surface: #f8fafc;
+}
+
+body {
+  background-color: var(--gov-surface);
+  color: #0f172a;
+  font-family: var(--font-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Official Government India tricolor hairline */
+.tricolor-strip {
+  height: 4px;
+  background: linear-gradient(90deg, #ff9933 0%, #ff9933 33.33%, #ffffff 33.33%, #ffffff 66.66%, #138808 66.66%, #138808 100%);
+}

@@ -1,0 +1,276 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  TRAINEE
+  TRAINER
+  ADMIN
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ResourceType {
+  VIDEO
+  PPT
+  PDF
+  STUDY_MATERIAL
+}
+
+enum EnrollmentStatus {
+  ENROLLED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum NoticeCategory {
+  NOTIFICATION
+  ANNOUNCEMENT
+  ACHIEVEMENT
+  NEW_CONTENT
+}
+
+model User {
+  id             String         @id @default(cuid())
+  email          String         @unique
+  name           String
+  nameHi         String?
+  passwordHash   String
+  role           Role           @default(TRAINEE)
+  approvalStatus ApprovalStatus @default(PENDING)
+  department     String
+  departmentHi   String?
+  cadre          String
+  cadreHi        String?
+  employeeCode   String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  traineeProfile    TraineeProfile?
+  trainerProfile    TrainerProfile?
+  coursesAuthored   Course[]                 @relation("TrainerCourses")
+  libraryResources  TrainerLibraryResource[] @relation("TrainerResources")
+  enrollments       Enrollment[]
+  submissions       Submission[]
+  feedbacksGiven    Feedback[]               @relation("FeedbackAuthor")
+  feedbacksReceived Feedback[]               @relation("FeedbackTrainer")
+  certificates      Certificate[]
+}
+
+model TraineeProfile {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  qualifications    String
+  workExperience    String
+  interests         String
+  skills            String
+  certificates      String   @default("[]")
+  baselineCompleted Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model TrainerProfile {
+  id                   String   @id @default(cuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  qualifications       String
+  experienceYears      Int      @default(1)
+  subjectExpertiseTags String
+  rating               Float    @default(4.8)
+  bio                  String?
+  bioHi                String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model Competency {
+  id            String       @id @default(cuid())
+  code          String       @unique
+  title         String
+  titleHi       String
+  description   String
+  descriptionHi String
+  department    String
+  targetScore   Int          @default(75)
+  createdAt     DateTime     @default(now())
+
+  courses     Course[]
+  assessments Assessment[]
+  questions   Question[]
+}
+
+model Course {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  title         String
+  titleHi       String
+  description   String
+  descriptionHi String
+  subject       String
+  subjectHi     String
+  level         String   @default("Intermediate")
+  durationHours Float    @default(4)
+  isPublished   Boolean  @default(true)
+  trainerId     String
+  trainer       User     @relation("TrainerCourses", fields: [trainerId], references: [id])
+  competencyId  String?
+  competency    Competency? @relation(fields: [competencyId], references: [id])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  modules          Module[]
+  libraryResources TrainerLibraryResource[]
+  enrollments      Enrollment[]
+  assessments      Assessment[]
+  feedbacks        Feedback[]
+  certificates     Certificate[]
+}
+
+model Module {
+  id          String   @id @default(cuid())
+  courseId    String
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title       String
+  titleHi     String
+  contentType String   @default("READING")
+  contentUrl  String?
+  body        String
+  bodyHi      String
+  durationMin Int      @default(20)
+  orderIndex  Int      @default(1)
+  createdAt   DateTime @default(now())
+}
+
+model TrainerLibraryResource {
+  id            String       @id @default(cuid())
+  title         String
+  titleHi       String
+  resourceType  ResourceType
+  subject       String
+  subjectHi     String
+  url           String
+  description   String
+  descriptionHi String
+  fileSizeLabel String?
+  trainerId     String
+  trainer       User         @relation("TrainerResources", fields: [trainerId], references: [id], onDelete: Cascade)
+  courseId      String?
+  course        Course?      @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  createdAt     DateTime     @default(now())
+}
+
+model Enrollment {
+  id                 String           @id @default(cuid())
+  userId             String
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId           String
+  course             Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  status             EnrollmentStatus @default(ENROLLED)
+  progressPct        Int              @default(0)
+  completedModuleIds String           @default("[]")
+  enrolledAt         DateTime         @default(now())
+  completedAt        DateTime?
+
+  @@unique([userId, courseId])
+}
+
+model Assessment {
+  id           String      @id @default(cuid())
+  title        String
+  titleHi      String
+  subject      String
+  subjectHi    String
+  description  String
+  isBaseline   Boolean     @default(false)
+  passingScore Int         @default(70)
+  durationMin  Int         @default(20)
+  deadline     DateTime?
+  courseId     String?
+  course       Course?     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  competencyId String?
+  competency   Competency? @relation(fields: [competencyId], references: [id], onDelete: SetNull)
+  createdAt    DateTime    @default(now())
+
+  questions   Question[]
+  submissions Submission[]
+}
+
+model Question {
+  id            String      @id @default(cuid())
+  assessmentId  String
+  assessment    Assessment  @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  competencyId  String?
+  competency    Competency? @relation(fields: [competencyId], references: [id], onDelete: SetNull)
+  prompt        String
+  promptHi      String
+  optionsJson   String
+  optionsHiJson String
+  correctIndex  Int
+  explanation   String?
+  orderIndex    Int         @default(1)
+}
+
+model Submission {
+  id                      String     @id @default(cuid())
+  userId                  String
+  user                    User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assessmentId            String
+  assessment              Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  answersJson             String
+  scorePct                Int
+  competencyBreakdownJson String?
+  passed                  Boolean
+  submittedAt             DateTime   @default(now())
+}
+
+model Feedback {
+  id        String   @id @default(cuid())
+  rating    Int
+  comment   String
+  userId    String
+  user      User     @relation("FeedbackAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  trainerId String?
+  trainer   User?    @relation("FeedbackTrainer", fields: [trainerId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+}
+
+model Certificate {
+  id              String   @id @default(cuid())
+  certificateCode String   @unique
+  qrPayload       String
+  scorePct        Int
+  issuedAt        DateTime @default(now())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId        String
+  course          Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+}
+
+model HomepageNotice {
+  id          String         @id @default(cuid())
+  category    NoticeCategory
+  title       String
+  titleHi     String
+  summary     String
+  summaryHi   String
+  badge       String
+  badgeHi     String
+  linkUrl     String?
+  isPinned    Boolean        @default(false)
+  publishedAt DateTime       @default(now())
+}

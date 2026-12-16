@@ -9,14 +9,14 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Foundation & Personas
 
-- [ ] **FOUND-01**: SQLite/Prisma database schema and idempotent seed script populate departments, cadres, competencies, courses, modules, quizzes, and demo users
-- [ ] **FOUND-02**: User can switch or log in seamlessly across Learner, Trainer/Content Creator, and Admin/Nodal Officer personas with persisted active session
-- [ ] **FOUND-03**: Role-aware navigation shell routes each persona to their dedicated workspace (Learner Portal, Trainer Studio, Nodal Officer Dashboard)
+- [x] **FOUND-01**: SQLite/Prisma database schema and idempotent seed script populate departments, cadres, competencies, courses, modules, quizzes, and demo users
+- [x] **FOUND-02**: User can switch or log in seamlessly across Learner, Trainer/Content Creator, and Admin/Nodal Officer personas with persisted active session
+- [x] **FOUND-03**: Role-aware navigation shell routes each persona to their dedicated workspace (Learner Portal, Trainer Studio, Nodal Officer Dashboard)
 
 ### Bilingual Localization
 
-- [ ] **I18N-01**: User can toggle interface language between English and Hindi from any page with preference persisted across browser reloads
-- [ ] **I18N-02**: Core portal UI labels, competency domains, and seeded course metadata render cleanly in both English and Hindi
+- [x] **I18N-01**: User can toggle interface language between English and Hindi from any page with preference persisted across browser reloads
+- [x] **I18N-02**: Core portal UI labels, competency domains, and seeded course metadata render cleanly in both English and Hindi
 
 ### Competency & Personalized Learning
 
@@ -81,11 +81,11 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| FOUND-01 | Phase 1 | Pending |
-| FOUND-02 | Phase 1 | Pending |
-| FOUND-03 | Phase 1 | Pending |
-| I18N-01 | Phase 1 | Pending |
-| I18N-02 | Phase 1 | Pending |
+| FOUND-01 | Phase 1 | Complete |
+| FOUND-02 | Phase 1 | Complete |
+| FOUND-03 | Phase 1 | Complete |
+| I18N-01 | Phase 1 | Complete |
+| I18N-02 | Phase 1 | Complete |
 | COMP-01 | Phase 2 | Pending |
 | COMP-02 | Phase 2 | Pending |
 | COMP-03 | Phase 2 | Pending |
