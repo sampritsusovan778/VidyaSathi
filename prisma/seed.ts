@@ -963,6 +963,48 @@ async function main() {
     },
   });
 
+  await prisma.assessment.create({
+    data: {
+      title: "IMD-101 Practice Check (Expired Deadline Demo)",
+      titleHi: "IMD-101 अभ्यास परीक्षा (समाप्त अंतिम तिथि डेमो)",
+      subject: "Doppler Radar Meteorology",
+      subjectHi: "डॉप्लर रडार मौसम विज्ञान",
+      description:
+        "Demonstrates automatic submission locking once the strict deadline has passed.",
+      isBaseline: false,
+      passingScore: 70,
+      durationMin: 10,
+      deadline: new Date("2026-12-01T18:00:00Z"),
+      courseId: courseRadar.id,
+      competencyId: compRadar.id,
+      questions: {
+        create: [
+          {
+            orderIndex: 1,
+            competencyId: compRadar.id,
+            prompt:
+              "Which meteorological parameter is measured directly via Doppler phase shift?",
+            promptHi:
+              "डॉप्लर चरण बदलाव के माध्यम से सीधे किस मौसम संबंधी पैरामीटर को मापा जाता है?",
+            optionsJson: JSON.stringify([
+              "Radial velocity of precipitation targets",
+              "Surface barometric pressure",
+              "Stratospheric ozone column",
+              "Soil moisture tension",
+            ]),
+            optionsHiJson: JSON.stringify([
+              "वर्षण लक्ष्यों का रेडियल वेग",
+              "सतही वायुदाब",
+              "समतापमंडलीय ओजोन परत",
+              "मृदा नमी तनाव",
+            ]),
+            correctIndex: 0,
+          },
+        ],
+      },
+    },
+  });
+
   // 6. Seed Enrollments, Submission, Feedback & Sample Verifiable Certificate
   await prisma.enrollment.create({
     data: {

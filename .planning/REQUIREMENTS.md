@@ -20,10 +20,10 @@ Requirements for initial release. Each maps to roadmap phases.
 
 ### Competency & Personalized Learning
 
-- [ ] **COMP-01**: Learner can take a role-based competency baseline quiz tailored to their department and cadre
-- [ ] **COMP-02**: System scores responses against target role benchmarks and displays per-competency skill-gap levels
-- [ ] **COMP-03**: System auto-recommends courses and generates a prioritized personalized learning path addressing identified skill gaps
-- [ ] **COMP-04**: Learner competency proficiency updates automatically when linked courses are completed
+- [x] **COMP-01**: Learner can take a role-based competency baseline quiz tailored to their department and cadre
+- [x] **COMP-02**: System scores responses against target role benchmarks and displays per-competency skill-gap levels
+- [x] **COMP-03**: System auto-recommends courses and generates a prioritized personalized learning path addressing identified skill gaps
+- [x] **COMP-04**: Learner competency proficiency updates automatically when linked courses are completed
 
 ### Learning Management System (LMS)
 
@@ -86,10 +86,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 | FOUND-03 | Phase 1 | Complete |
 | I18N-01 | Phase 1 | Complete |
 | I18N-02 | Phase 1 | Complete |
-| COMP-01 | Phase 2 | Pending |
-| COMP-02 | Phase 2 | Pending |
-| COMP-03 | Phase 2 | Pending |
-| COMP-04 | Phase 2 | Pending |
+| COMP-01 | Phase 2 | Complete |
+| COMP-02 | Phase 2 | Complete |
+| COMP-03 | Phase 2 | Complete |
+| COMP-04 | Phase 2 | Complete |
 | LMS-01 | Phase 3 | Pending |
 | LMS-02 | Phase 3 | Pending |
 | LMS-03 | Phase 3 | Pending |

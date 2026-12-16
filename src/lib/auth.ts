@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 import type { ApprovalStatus, Role } from "@prisma/client";
 import { prisma } from "./prisma";
 
@@ -126,6 +127,32 @@ export function getRoleDashboardPath(role: Role): string {
 
 export function canAccessDashboard(status: ApprovalStatus): boolean {
   return status === "APPROVED";
+}
+
+export async function requireApprovedUser(allowedRoles?: Role[]) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return {
+      user: null,
+      errorResponse: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),
+    };
+  }
+  if (user.approvalStatus !== "APPROVED") {
+    return {
+      user: null,
+      errorResponse: NextResponse.json(
+        { error: "Account pending Admin approval" },
+        { status: 403 }
+      ),
+    };
+  }
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    return {
+      user: null,
+      errorResponse: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
+    };
+  }
+  return { user, errorResponse: null };
 }
 
 export const DEMO_ACCOUNTS = [
