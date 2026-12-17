@@ -9,6 +9,7 @@ import {
   Check,
   Clock,
   Compass,
+  Download,
   Edit3,
   Megaphone,
   Pin,
@@ -35,6 +36,7 @@ import {
   YAxis,
 } from "recharts";
 import { useLanguage } from "./LanguageProvider";
+import { downloadCsvFile } from "@/lib/csv";
 import type { TrainerMatchResult } from "@/lib/competency-mapping";
 
 type AdminTab = "ANALYTICS" | "USERS" | "MAPPING" | "CMS";
@@ -342,10 +344,18 @@ export function AdminDashboardClient({
           setNotices((prev) =>
             prev.map((n) => (n.id === editingNoticeId ? data.notice : n))
           );
-          setCmsMsg("Notice updated and live on homepage.");
+          setCmsMsg(
+            locale === "hi"
+              ? "सूचना अपडेट हो गई और होमपेज पर लाइव है।"
+              : "Notice updated and live on homepage."
+          );
         } else {
           setNotices((prev) => [data.notice, ...prev]);
-          setCmsMsg("Notice published to main portal homepage.");
+          setCmsMsg(
+            locale === "hi"
+              ? "सूचना मुख्य पोर्टल होमपेज पर प्रकाशित हो गई।"
+              : "Notice published to main portal homepage."
+          );
         }
         resetCmsForm();
         router.refresh();
@@ -361,6 +371,54 @@ export function AdminDashboardClient({
       setNotices((prev) => prev.filter((n) => n.id !== id));
       router.refresh();
     }
+  };
+
+  const handleExportAnalyticsCsv = () => {
+    const compHeaders = analytics.competencies.map(
+      (c) => `${c.code} Score (%)`
+    );
+    const headers = [
+      "Section",
+      "Code / Division",
+      "Title / Trainees",
+      "Subject / Metric",
+      "Enrolled",
+      "Completed",
+      "Certificates",
+      "Avg Score (%)",
+      ...compHeaders,
+    ];
+
+    const courseRows = analytics.courseStats.map((c) => [
+      "COURSE_METRICS",
+      c.code,
+      c.title,
+      c.subject,
+      c.enrolled,
+      c.completed,
+      c.certificates,
+      c.avgScore,
+      ...analytics.competencies.map(() => ""),
+    ]);
+
+    const heatmapRows = analytics.heatmap.map((row) => [
+      "DIVISION_HEATMAP",
+      row.division,
+      `${row.traineeCount} trainees`,
+      "Competency Proficiency",
+      "",
+      "",
+      "",
+      "",
+      ...row.cells.map((cell) =>
+        cell.avgScore !== null ? `${cell.avgScore}%` : "N/A"
+      ),
+    ]);
+
+    downloadCsvFile("vidyasathi-moes-imd-analytics.csv", headers, [
+      ...courseRows,
+      ...heatmapRows,
+    ]);
   };
 
   const pendingCount = users.filter((u) => u.approvalStatus === "PENDING").length;
@@ -464,23 +522,37 @@ export function AdminDashboardClient({
       {/* TAB 1: ANALYTICS & LIVE HEATMAP */}
       {activeTab === "ANALYTICS" && (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-bold text-lg text-[#0c2d57]">
               {locale === "hi"
                 ? "लाइव संगठन प्रशिक्षण विश्लेषण"
                 : "Live Organization Training & Competency Analytics"}
             </h2>
-            <button
-              type="button"
-              onClick={refreshAnalytics}
-              disabled={refreshingAnalytics}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${refreshingAnalytics ? "animate-spin" : ""}`}
-              />
-              <span>{locale === "hi" ? "रीफ्रेश करें" : "Refresh Live"}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportAnalyticsCsv}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0c2d57] hover:bg-[#133e75] text-white text-xs font-semibold cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>
+                  {locale === "hi"
+                    ? "विश्लेषण CSV निर्यात करें"
+                    : "Export Analytics CSV"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={refreshAnalytics}
+                disabled={refreshingAnalytics}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${refreshingAnalytics ? "animate-spin" : ""}`}
+                />
+                <span>{locale === "hi" ? "रीफ्रेश करें" : "Refresh Live"}</span>
+              </button>
+            </div>
           </div>
 
           {/* KPI Summary Row */}
@@ -493,7 +565,8 @@ export function AdminDashboardClient({
                 {analytics.kpis.approvedTrainees}
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
-                {analytics.kpis.totalUsers} total accounts
+                {analytics.kpis.totalUsers}{" "}
+                {locale === "hi" ? "कुल खाते" : "total accounts"}
               </div>
             </div>
             <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
@@ -505,7 +578,8 @@ export function AdminDashboardClient({
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
                 {analytics.kpis.completedEnrollments}/
-                {analytics.kpis.totalEnrollments} enrollments
+                {analytics.kpis.totalEnrollments}{" "}
+                {locale === "hi" ? "नामांकन" : "enrollments"}
               </div>
             </div>
             <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
@@ -516,7 +590,8 @@ export function AdminDashboardClient({
                 {analytics.kpis.avgAssessmentScorePct}%
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
-                {analytics.kpis.totalSubmissions} submissions graded
+                {analytics.kpis.totalSubmissions}{" "}
+                {locale === "hi" ? "मूल्यांकित उत्तर" : "submissions graded"}
               </div>
             </div>
             <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
@@ -527,7 +602,7 @@ export function AdminDashboardClient({
                 {analytics.kpis.totalCertificates}
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
-                QR-backed records
+                {locale === "hi" ? "क्यूआर-आधारित अभिलेख" : "QR-backed records"}
               </div>
             </div>
           </div>
@@ -686,7 +761,8 @@ export function AdminDashboardClient({
                       <td className="py-3 px-3 font-semibold text-slate-900">
                         <div>{row.division}</div>
                         <div className="text-[11px] text-slate-400 font-normal">
-                          {row.traineeCount} trainees
+                          {row.traineeCount}{" "}
+                          {locale === "hi" ? "प्रशिक्षु" : "trainees"}
                         </div>
                       </td>
                       {row.cells.map((cell) => {
@@ -711,7 +787,8 @@ export function AdminDashboardClient({
                             >
                               {cell.avgScore !== null ? `${cell.avgScore}%` : "—"}
                               <div className="text-[10px] font-normal opacity-80">
-                                {cell.completedCount} certs/done
+                                {cell.completedCount}{" "}
+                                {locale === "hi" ? "प्रमाणपत्र/पूर्ण" : "certs/done"}
                               </div>
                             </div>
                           </td>
@@ -768,11 +845,21 @@ export function AdminDashboardClient({
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <th className="py-3 px-4">Official / Email</th>
-                  <th className="py-3 px-4">Role</th>
-                  <th className="py-3 px-4">Division &amp; Cadre</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Approval Actions</th>
+                  <th className="py-3 px-4">
+                    {locale === "hi" ? "अधिकारी / ईमेल" : "Official / Email"}
+                  </th>
+                  <th className="py-3 px-4">
+                    {locale === "hi" ? "भूमिका" : "Role"}
+                  </th>
+                  <th className="py-3 px-4">
+                    {locale === "hi" ? "प्रभाग एवं संवर्ग" : "Division & Cadre"}
+                  </th>
+                  <th className="py-3 px-4">
+                    {locale === "hi" ? "स्थिति" : "Status"}
+                  </th>
+                  <th className="py-3 px-4 text-right">
+                    {locale === "hi" ? "अनुमोदन कार्रवाई" : "Approval Actions"}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -830,7 +917,7 @@ export function AdminDashboardClient({
                     <td className="py-3 px-4 text-right">
                       {u.id === currentAdmin.id ? (
                         <span className="text-xs text-slate-400">
-                          Current Admin
+                          {locale === "hi" ? "वर्तमान प्रशासक" : "Current Admin"}
                         </span>
                       ) : (
                         <div className="inline-flex items-center gap-1.5">
@@ -844,7 +931,7 @@ export function AdminDashboardClient({
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                             >
                               <Check className="w-3.5 h-3.5" />
-                              <span>Approve</span>
+                              <span>{locale === "hi" ? "स्वीकृत करें" : "Approve"}</span>
                             </button>
                           )}
                           {u.approvalStatus !== "REJECTED" && (
@@ -857,7 +944,7 @@ export function AdminDashboardClient({
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                             >
                               <X className="w-3.5 h-3.5" />
-                              <span>Reject</span>
+                              <span>{locale === "hi" ? "अस्वीकार करें" : "Reject"}</span>
                             </button>
                           )}
                         </div>
@@ -894,7 +981,7 @@ export function AdminDashboardClient({
             <div className="grid sm:grid-cols-12 gap-3 items-end">
               <div className="sm:col-span-5">
                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                  Target IMD Course
+                  {locale === "hi" ? "लक्षित आईएमडी पाठ्यक्रम" : "Target IMD Course"}
                 </label>
                 <select
                   value={selectedCourseId}
@@ -907,7 +994,8 @@ export function AdminDashboardClient({
                 >
                   {courses.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.code} — {c.title} (Faculty: {c.trainerName})
+                      {c.code} — {locale === "hi" ? c.titleHi : c.title} (
+                      {locale === "hi" ? "संकाय" : "Faculty"}: {c.trainerName})
                     </option>
                   ))}
                 </select>
@@ -915,13 +1003,19 @@ export function AdminDashboardClient({
 
               <div className="sm:col-span-5">
                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                  Custom Topic / Subject Keywords
+                  {locale === "hi"
+                    ? "कस्टम विषय / कीवर्ड"
+                    : "Custom Topic / Subject Keywords"}
                 </label>
                 <input
                   type="text"
                   value={topicKeywords}
                   onChange={(e) => setTopicKeywords(e.target.value)}
-                  placeholder="e.g., WRF, Data Assimilation, Dvorak, INSAT"
+                  placeholder={
+                    locale === "hi"
+                      ? "उदा., WRF, डेटा आत्मसात, ड्वोरक, INSAT"
+                      : "e.g., WRF, Data Assimilation, Dvorak, INSAT"
+                  }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
@@ -936,7 +1030,15 @@ export function AdminDashboardClient({
                   className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#0c2d57] hover:bg-[#133e75] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
                 >
                   <Sparkles className="w-4 h-4" />
-                  <span>{loadingMap ? "Ranking..." : "Rank"}</span>
+                  <span>
+                    {loadingMap
+                      ? locale === "hi"
+                        ? "रैंकिंग..."
+                        : "Ranking..."
+                      : locale === "hi"
+                      ? "रैंक करें"
+                      : "Rank"}
+                  </span>
                 </button>
               </div>
             </div>
@@ -999,10 +1101,18 @@ export function AdminDashboardClient({
                     </div>
 
                     <div className="flex flex-wrap gap-3 text-[11px] text-slate-500 pt-1">
-                      <span>Tags: {m.breakdown.tagScore}/45</span>
-                      <span>Quals: {m.breakdown.qualScore}/15</span>
-                      <span>Exp: {m.breakdown.expScore}/20</span>
-                      <span>Rating: {m.breakdown.ratingScore}/20</span>
+                      <span>
+                        {locale === "hi" ? "टैग" : "Tags"}: {m.breakdown.tagScore}/45
+                      </span>
+                      <span>
+                        {locale === "hi" ? "योग्यता" : "Quals"}: {m.breakdown.qualScore}/15
+                      </span>
+                      <span>
+                        {locale === "hi" ? "अनुभव" : "Exp"}: {m.breakdown.expScore}/20
+                      </span>
+                      <span>
+                        {locale === "hi" ? "रेटिंग" : "Rating"}: {m.breakdown.ratingScore}/20
+                      </span>
                     </div>
                   </div>
 
@@ -1010,7 +1120,11 @@ export function AdminDashboardClient({
                     {isAssigned ? (
                       <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
                         <UserCheck className="w-4 h-4" />
-                        <span>Assigned to {selectedCourse?.code}</span>
+                        <span>
+                          {locale === "hi"
+                            ? `${selectedCourse?.code} में नियुक्त`
+                            : `Assigned to ${selectedCourse?.code}`}
+                        </span>
                       </span>
                     ) : (
                       <button
@@ -1020,7 +1134,11 @@ export function AdminDashboardClient({
                         className="px-4 py-2 rounded-xl bg-[#ea580c] hover:bg-[#c2410c] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                       >
                         {assigningId === m.trainerId
-                          ? "Assigning..."
+                          ? locale === "hi"
+                            ? "नियुक्त हो रहा है..."
+                            : "Assigning..."
+                          : locale === "hi"
+                          ? `${selectedCourse?.code ?? "पाठ्यक्रम"} में नियुक्त करें`
                           : `Assign to ${selectedCourse?.code ?? "Course"}`}
                       </button>
                     )}
@@ -1044,7 +1162,11 @@ export function AdminDashboardClient({
                 <Megaphone className="w-5 h-5 text-[#ea580c]" />
                 <h2 className="font-bold text-base">
                   {editingNoticeId
-                    ? "Edit Homepage Notice"
+                    ? locale === "hi"
+                      ? "होमपेज सूचना संपादित करें"
+                      : "Edit Homepage Notice"
+                    : locale === "hi"
+                    ? "होमपेज सूचना प्रकाशित करें"
                     : "Publish Homepage Notice"}
                 </h2>
               </div>
@@ -1054,7 +1176,7 @@ export function AdminDashboardClient({
                   onClick={resetCmsForm}
                   className="text-xs text-slate-500 hover:underline cursor-pointer"
                 >
-                  Cancel Edit
+                  {locale === "hi" ? "संपादन रद्द करें" : "Cancel Edit"}
                 </button>
               )}
             </div>
@@ -1062,7 +1184,7 @@ export function AdminDashboardClient({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                  Category
+                  {locale === "hi" ? "श्रेणी" : "Category"}
                 </label>
                 <select
                   value={noticeCategory}
@@ -1079,13 +1201,15 @@ export function AdminDashboardClient({
               </div>
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                  Badge Label
+                  {locale === "hi" ? "बैज लेबल" : "Badge Label"}
                 </label>
                 <input
                   type="text"
                   value={noticeBadge}
                   onChange={(e) => setNoticeBadge(e.target.value)}
-                  placeholder="e.g., MoES Circular"
+                  placeholder={
+                    locale === "hi" ? "उदा., MoES परिपत्र" : "e.g., MoES Circular"
+                  }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
@@ -1093,7 +1217,7 @@ export function AdminDashboardClient({
 
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                Title (English)
+                {locale === "hi" ? "शीर्षक (अंग्रेज़ी)" : "Title (English)"}
               </label>
               <input
                 type="text"
@@ -1106,7 +1230,9 @@ export function AdminDashboardClient({
 
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                Title (Hindi — optional)
+                {locale === "hi"
+                  ? "शीर्षक (हिंदी — वैकल्पिक)"
+                  : "Title (Hindi — optional)"}
               </label>
               <input
                 type="text"
@@ -1118,7 +1244,7 @@ export function AdminDashboardClient({
 
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                Summary (English)
+                {locale === "hi" ? "सारांश (अंग्रेज़ी)" : "Summary (English)"}
               </label>
               <textarea
                 required
@@ -1131,7 +1257,9 @@ export function AdminDashboardClient({
 
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                Summary (Hindi — optional)
+                {locale === "hi"
+                  ? "सारांश (हिंदी — वैकल्पिक)"
+                  : "Summary (Hindi — optional)"}
               </label>
               <textarea
                 rows={2}
@@ -1148,7 +1276,11 @@ export function AdminDashboardClient({
                 onChange={(e) => setNoticePinned(e.target.checked)}
                 className="accent-[#0c2d57]"
               />
-              <span>Pin to top of Homepage Bulletin</span>
+              <span>
+                {locale === "hi"
+                  ? "होमपेज बुलेटिन में सबसे ऊपर पिन करें"
+                  : "Pin to top of Homepage Bulletin"}
+              </span>
             </label>
 
             {cmsMsg && (
@@ -1163,16 +1295,24 @@ export function AdminDashboardClient({
               className="w-full py-2.5 rounded-xl bg-[#ea580c] hover:bg-[#c2410c] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
             >
               {savingNotice
-                ? "Saving..."
+                ? locale === "hi"
+                  ? "सहेजा जा रहा है..."
+                  : "Saving..."
                 : editingNoticeId
-                ? "Update Notice"
+                ? locale === "hi"
+                  ? "सूचना अपडेट करें"
+                  : "Update Notice"
+                : locale === "hi"
+                ? "होमपेज पर प्रकाशित करें"
                 : "Publish to Homepage"}
             </button>
           </form>
 
           <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
             <h2 className="font-bold text-base text-[#0c2d57]">
-              Live Homepage Notices ({notices.length})
+              {locale === "hi"
+                ? `लाइव होमपेज सूचनाएं (${notices.length})`
+                : `Live Homepage Notices (${notices.length})`}
             </h2>
             <div className="space-y-3">
               {notices.map((n) => (

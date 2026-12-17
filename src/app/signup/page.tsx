@@ -16,7 +16,7 @@ const IMD_DIVISIONS = [
 ];
 
 export default function SignupPage() {
-  const { t } = useLanguage();
+  const { locale, t } = useLanguage();
   const router = useRouter();
   const [role, setRole] = useState<"TRAINEE" | "TRAINER">("TRAINEE");
   const [name, setName] = useState("");
@@ -78,9 +78,18 @@ export default function SignupPage() {
         <div className="mb-6 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 flex items-start gap-2.5 text-xs text-amber-900">
           <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
           <span>
-            New Trainee and Trainer accounts are created in{" "}
-            <strong>PENDING</strong> status and gated until approved by an MoES
-            / IMD Nodal Administrator.
+            {locale === "hi" ? (
+              <>
+                नए प्रशिक्षु और प्रशिक्षक खाते <strong>PENDING</strong> स्थिति में
+                बनते हैं और MoES / IMD नोडल प्रशासक द्वारा अनुमोदन तक लॉक रहते हैं।
+              </>
+            ) : (
+              <>
+                New Trainee and Trainer accounts are created in{" "}
+                <strong>PENDING</strong> status and gated until approved by an
+                MoES / IMD Nodal Administrator.
+              </>
+            )}
           </span>
         </div>
 
@@ -123,7 +132,9 @@ export default function SignupPage() {
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., Dr. Kavita Rao"
+                placeholder={
+                  locale === "hi" ? "उदा., डॉ. कविता राव" : "e.g., Dr. Kavita Rao"
+                }
                 className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0c2d57] focus:outline-none"
               />
             </div>
@@ -154,7 +165,9 @@ export default function SignupPage() {
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Min 6 characters"
+                placeholder={
+                  locale === "hi" ? "न्यूनतम 6 अक्षर" : "Min 6 characters"
+                }
                 className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0c2d57] focus:outline-none"
               />
             </div>
@@ -201,7 +214,11 @@ export default function SignupPage() {
                 type="text"
                 value={qualifications}
                 onChange={(e) => setQualifications(e.target.value)}
-                placeholder="M.Sc. Meteorology / Ph.D. Physics"
+                placeholder={
+                  locale === "hi"
+                    ? "एम.एससी. मौसम विज्ञान / पीएच.डी."
+                    : "M.Sc. Meteorology / Ph.D. Physics"
+                }
                 className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0c2d57] focus:outline-none"
               />
             </div>
@@ -216,7 +233,11 @@ export default function SignupPage() {
                 onChange={(e) => setExperience(e.target.value)}
                 placeholder={
                   role === "TRAINER"
-                    ? "8 (years)"
+                    ? locale === "hi"
+                      ? "8 (वर्ष)"
+                      : "8 (years)"
+                    : locale === "hi"
+                    ? "सिनॉप्टिक पूर्वानुमान में 3 वर्ष"
                     : "3 years in synoptic forecasting"
                 }
                 className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0c2d57] focus:outline-none"
@@ -233,7 +254,11 @@ export default function SignupPage() {
                 type="text"
                 value={interestsOrTags}
                 onChange={(e) => setInterestsOrTags(e.target.value)}
-                placeholder="Doppler Radar, Tropical Cyclones"
+                placeholder={
+                  locale === "hi"
+                    ? "डॉप्लर रडार, उष्णकटिबंधीय चक्रवात"
+                    : "Doppler Radar, Tropical Cyclones"
+                }
                 className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0c2d57] focus:outline-none"
               />
             </div>
@@ -247,7 +272,11 @@ export default function SignupPage() {
                   type="text"
                   value={skills}
                   onChange={(e) => setSkills(e.target.value)}
-                  placeholder="AWS Calibration, Python MetPy"
+                  placeholder={
+                    locale === "hi"
+                      ? "AWS अंशांकन, Python MetPy"
+                      : "AWS Calibration, Python MetPy"
+                  }
                   className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#0c2d57] focus:outline-none"
                 />
               </div>

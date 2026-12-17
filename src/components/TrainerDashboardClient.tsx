@@ -8,6 +8,7 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardCheck,
+  Download,
   ExternalLink,
   FileText,
   FolderKanban,
@@ -20,6 +21,7 @@ import {
   Video,
 } from "lucide-react";
 import { useLanguage } from "./LanguageProvider";
+import { downloadCsvFile } from "@/lib/csv";
 
 type TrainerTab = "LIBRARY" | "ASSESSMENTS" | "COURSES" | "PROFILE";
 
@@ -76,6 +78,14 @@ interface DraftQuestion {
   explanation: string;
 }
 
+interface DraftModule {
+  title: string;
+  contentType: "READING" | "VIDEO" | "PPT" | "PDF";
+  contentUrl: string;
+  body: string;
+  durationMin: number;
+}
+
 const IMD_SUBJECTS = [
   "Doppler Radar Meteorology",
   "Tropical Cyclone Forecasting",
@@ -86,7 +96,7 @@ const IMD_SUBJECTS = [
 
 export function TrainerDashboardClient({
   user,
-  courses,
+  courses: initialCourses,
   competencies,
   initialResources,
   initialAssessments,
@@ -147,6 +157,7 @@ export function TrainerDashboardClient({
   const { locale } = useLanguage();
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<TrainerTab>("LIBRARY");
+  const [courses, setCourses] = useState(initialCourses);
 
   // Shared Library state
   const [resources, setResources] = useState<ResourceItem[]>(initialResources);
@@ -174,7 +185,7 @@ export function TrainerDashboardClient({
   // MCQ Creator state
   const [quizTitle, setQuizTitle] = useState("");
   const [quizSubject, setQuizSubject] = useState(IMD_SUBJECTS[0]);
-  const [quizCourseId, setQuizCourseId] = useState(courses[0]?.id ?? "");
+  const [quizCourseId, setQuizCourseId] = useState(initialCourses[0]?.id ?? "");
   const [quizCompId, setQuizCompId] = useState(competencies[0]?.id ?? "");
   const [quizPassing, setQuizPassing] = useState(70);
   const [quizDuration, setQuizDuration] = useState(15);
@@ -204,6 +215,31 @@ export function TrainerDashboardClient({
   const [bioHi, setBioHi] = useState(user.profile.bioHi);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState<string | null>(null);
+
+  // Course & Module Creator state
+  const [courseCode, setCourseCode] = useState("");
+  const [courseTitle, setCourseTitle] = useState("");
+  const [courseTitleHi, setCourseTitleHi] = useState("");
+  const [courseDesc, setCourseDesc] = useState("");
+  const [courseSubject, setCourseSubject] = useState(IMD_SUBJECTS[0]);
+  const [courseLevel, setCourseLevel] = useState("Intermediate");
+  const [courseHours, setCourseHours] = useState(4);
+  const [courseCompId, setCourseCompId] = useState(competencies[0]?.id ?? "");
+  const [draftModules, setDraftModules] = useState<DraftModule[]>([
+    {
+      title: "",
+      contentType: "READING",
+      contentUrl: "",
+      body: "",
+      durationMin: 25,
+    },
+  ]);
+  const [uploadingModIdx, setUploadingModIdx] = useState<number | null>(null);
+  const [creatingCourse, setCreatingCourse] = useState(false);
+  const [courseMsg, setCourseMsg] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!selectedAssessmentId || activeTab !== "ASSESSMENTS") return;
@@ -405,6 +441,100 @@ export function TrainerDashboardClient({
     }
   };
 
+  const handleModuleUpload = async (
+    modIdx: number,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingModIdx(modIdx);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/upload", { method: "POST", body: fd });
+      const data = await res.json();
+      if (res.ok && data.url) {
+        setDraftModules((prev) =>
+          prev.map((m, idx) =>
+            idx === modIdx ? { ...m, contentUrl: data.url } : m
+          )
+        );
+      }
+    } finally {
+      setUploadingModIdx(null);
+    }
+  };
+
+  const handleCreateCourse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreatingCourse(true);
+    setCourseMsg(null);
+    try {
+      const res = await fetch("/api/courses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: courseCode,
+          title: courseTitle,
+          titleHi: courseTitleHi || courseTitle,
+          description: courseDesc,
+          subject: courseSubject,
+          level: courseLevel,
+          durationHours: courseHours,
+          competencyId: courseCompId || undefined,
+          modules: draftModules,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCourseMsg({
+          type: "err",
+          text: data.error || "Failed to create course.",
+        });
+        return;
+      }
+
+      setCourses((prev) => [
+        {
+          id: data.course.id,
+          code: data.course.code,
+          title: data.course.title,
+          titleHi: data.course.titleHi,
+          subject: data.course.subject,
+          level: data.course.level,
+          durationHours: data.course.durationHours,
+          isOwn: true,
+          moduleCount: data.course._count?.modules ?? draftModules.length,
+          enrollmentCount: 0,
+        },
+        ...prev,
+      ]);
+      setCourseCode("");
+      setCourseTitle("");
+      setCourseTitleHi("");
+      setCourseDesc("");
+      setDraftModules([
+        {
+          title: "",
+          contentType: "READING",
+          contentUrl: "",
+          body: "",
+          durationMin: 25,
+        },
+      ]);
+      setCourseMsg({
+        type: "ok",
+        text:
+          locale === "hi"
+            ? `${data.course.code} पाठ्यक्रम और मॉड्यूल प्रकाशित हो गए हैं।`
+            : `${data.course.code} published with ${data.course._count?.modules ?? draftModules.length} module(s).`,
+      });
+      router.refresh();
+    } finally {
+      setCreatingCourse(false);
+    }
+  };
+
   const ownCourses = courses.filter((c) => c.isOwn);
 
   const tabs: Array<{ key: TrainerTab; labelEn: string; labelHi: string }> = [
@@ -506,21 +636,27 @@ export function TrainerDashboardClient({
 
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                Title (English)
+                {locale === "hi" ? "शीर्षक (अंग्रेज़ी)" : "Title (English)"}
               </label>
               <input
                 type="text"
                 required
                 value={resTitle}
                 onChange={(e) => setResTitle(e.target.value)}
-                placeholder="e.g., X-Band Radar Hail Nowcast Lecture"
+                placeholder={
+                  locale === "hi"
+                    ? "उदा., X-बैंड रडार ओलावृष्टि व्याख्यान"
+                    : "e.g., X-Band Radar Hail Nowcast Lecture"
+                }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
 
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                Title (Hindi — optional)
+                {locale === "hi"
+                  ? "शीर्षक (हिंदी — वैकल्पिक)"
+                  : "Title (Hindi — optional)"}
               </label>
               <input
                 type="text"
@@ -534,7 +670,7 @@ export function TrainerDashboardClient({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                  Format
+                  {locale === "hi" ? "प्रारूप" : "Format"}
                 </label>
                 <select
                   value={resType}
@@ -545,16 +681,24 @@ export function TrainerDashboardClient({
                   }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
                 >
-                  <option value="VIDEO">Recorded Video</option>
-                  <option value="PPT">Presentation (PPT)</option>
-                  <option value="PDF">PDF Manual / SOP</option>
-                  <option value="STUDY_MATERIAL">Study Material</option>
+                  <option value="VIDEO">
+                    {locale === "hi" ? "रिकॉर्डेड वीडियो" : "Recorded Video"}
+                  </option>
+                  <option value="PPT">
+                    {locale === "hi" ? "प्रस्तुति (PPT)" : "Presentation (PPT)"}
+                  </option>
+                  <option value="PDF">
+                    {locale === "hi" ? "PDF मैनुअल / SOP" : "PDF Manual / SOP"}
+                  </option>
+                  <option value="STUDY_MATERIAL">
+                    {locale === "hi" ? "अध्ययन सामग्री" : "Study Material"}
+                  </option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                  IMD Subject
+                  {locale === "hi" ? "आईएमडी विषय" : "IMD Subject"}
                 </label>
                 <select
                   value={resSubject}
@@ -572,17 +716,23 @@ export function TrainerDashboardClient({
 
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                Link to Course (optional)
+                {locale === "hi"
+                  ? "पाठ्यक्रम से जोड़ें (वैकल्पिक)"
+                  : "Link to Course (optional)"}
               </label>
               <select
                 value={resCourseId}
                 onChange={(e) => setResCourseId(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
               >
-                <option value="">Shared Across All Trainees</option>
+                <option value="">
+                  {locale === "hi"
+                    ? "सभी प्रशिक्षुओं के लिए साझा"
+                    : "Shared Across All Trainees"}
+                </option>
                 {courses.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.code} — {c.title}
+                    {c.code} — {locale === "hi" ? c.titleHi : c.title}
                   </option>
                 ))}
               </select>
@@ -590,21 +740,31 @@ export function TrainerDashboardClient({
 
             <div className="space-y-2">
               <label className="block text-xs font-semibold uppercase text-slate-600">
-                File Upload or Embed / Resource URL
+                {locale === "hi"
+                  ? "फ़ाइल अपलोड या संसाधन URL"
+                  : "File Upload or Embed / Resource URL"}
               </label>
               <input
                 type="text"
                 required
                 value={resUrl}
                 onChange={(e) => setResUrl(e.target.value)}
-                placeholder="https://... or upload a file below"
+                placeholder={
+                  locale === "hi"
+                    ? "https://... या नीचे से फ़ाइल अपलोड करें"
+                    : "https://... or upload a file below"
+                }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-xs font-semibold text-[#0c2d57] cursor-pointer">
                 <Upload className="w-3.5 h-3.5" />
                 <span>
                   {uploadingFile
-                    ? "Uploading..."
+                    ? locale === "hi"
+                      ? "अपलोड हो रहा है..."
+                      : "Uploading..."
+                    : locale === "hi"
+                    ? "वीडियो / PPT / PDF अपलोड करें"
                     : "Upload Video / PPT / PDF File"}
                 </span>
                 <input
@@ -618,13 +778,17 @@ export function TrainerDashboardClient({
 
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                Description
+                {locale === "hi" ? "विवरण" : "Description"}
               </label>
               <textarea
                 rows={2}
                 value={resDesc}
                 onChange={(e) => setResDesc(e.target.value)}
-                placeholder="Brief summary for trainees..."
+                placeholder={
+                  locale === "hi"
+                    ? "प्रशिक्षुओं के लिए संक्षिप्त सारांश..."
+                    : "Brief summary for trainees..."
+                }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -640,7 +804,13 @@ export function TrainerDashboardClient({
               disabled={savingResource}
               className="w-full py-2.5 rounded-xl bg-[#ea580c] hover:bg-[#c2410c] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
             >
-              {savingResource ? "Publishing..." : "Publish to Shared Library"}
+              {savingResource
+                ? locale === "hi"
+                  ? "प्रकाशित हो रहा है..."
+                  : "Publishing..."
+                : locale === "hi"
+                ? "साझा पुस्तकालय में प्रकाशित करें"
+                : "Publish to Shared Library"}
             </button>
           </form>
 
@@ -718,7 +888,7 @@ export function TrainerDashboardClient({
                 </h2>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <select
                   value={selectedAssessmentId}
                   onChange={(e) => setSelectedAssessmentId(e.target.value)}
@@ -726,7 +896,15 @@ export function TrainerDashboardClient({
                 >
                   {assessments.map((a) => (
                     <option key={a.id} value={a.id}>
-                      {a.title} ({a.isExpired ? "Expired" : "Active"})
+                      {locale === "hi" ? a.titleHi : a.title} (
+                      {a.isExpired
+                        ? locale === "hi"
+                          ? "समाप्त"
+                          : "Expired"
+                        : locale === "hi"
+                        ? "सक्रिय"
+                        : "Active"}
+                      )
                     </option>
                   ))}
                 </select>
@@ -735,24 +913,80 @@ export function TrainerDashboardClient({
                     href={`/assessments/${selectedAssessmentId}`}
                     className="px-3 py-1.5 rounded-lg bg-blue-50 text-[#0c2d57] text-xs font-semibold hover:bg-blue-100 shrink-0"
                   >
-                    Open Detail
+                    {locale === "hi" ? "विवरण खोलें" : "Open Detail"}
                   </Link>
                 )}
+                <button
+                  type="button"
+                  disabled={monitoringRows.length === 0}
+                  onClick={() => {
+                    const active = assessments.find(
+                      (a) => a.id === selectedAssessmentId
+                    );
+                    downloadCsvFile(
+                      `assessment-scores-${selectedAssessmentId || "all"}.csv`,
+                      [
+                        "Assessment",
+                        "Trainee Name",
+                        "Email",
+                        "Division",
+                        "Cadre",
+                        "Status",
+                        "Score (%)",
+                        "Result",
+                        "Submitted At",
+                      ],
+                      monitoringRows.map((r) => [
+                        active?.title ?? selectedAssessmentId,
+                        r.name,
+                        r.email,
+                        r.department,
+                        r.cadre,
+                        r.status,
+                        r.scorePct ?? "",
+                        r.passed === null ? "" : r.passed ? "PASS" : "FAIL",
+                        r.submittedAt ?? "",
+                      ])
+                    );
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>
+                    {locale === "hi"
+                      ? "स्कोर CSV निर्यात करें"
+                      : "Export Scores CSV"}
+                  </span>
+                </button>
               </div>
             </div>
 
             {loadingMonitor ? (
-              <p className="text-xs text-slate-500">Loading monitoring data...</p>
+              <p className="text-xs text-slate-500">
+                {locale === "hi"
+                  ? "निगरानी डेटा लोड हो रहा है..."
+                  : "Loading monitoring data..."}
+              </p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
-                      <th className="py-2.5 px-3">Trainee</th>
-                      <th className="py-2.5 px-3">Division</th>
-                      <th className="py-2.5 px-3">Status</th>
-                      <th className="py-2.5 px-3">Score</th>
-                      <th className="py-2.5 px-3">Submitted</th>
+                      <th className="py-2.5 px-3">
+                        {locale === "hi" ? "प्रशिक्षु" : "Trainee"}
+                      </th>
+                      <th className="py-2.5 px-3">
+                        {locale === "hi" ? "प्रभाग" : "Division"}
+                      </th>
+                      <th className="py-2.5 px-3">
+                        {locale === "hi" ? "स्थिति" : "Status"}
+                      </th>
+                      <th className="py-2.5 px-3">
+                        {locale === "hi" ? "अंक" : "Score"}
+                      </th>
+                      <th className="py-2.5 px-3">
+                        {locale === "hi" ? "सबमिट समय" : "Submitted"}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -819,21 +1053,25 @@ export function TrainerDashboardClient({
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                  Assessment Title
+                  {locale === "hi" ? "परीक्षा शीर्षक" : "Assessment Title"}
                 </label>
                 <input
                   type="text"
                   required
                   value={quizTitle}
                   onChange={(e) => setQuizTitle(e.target.value)}
-                  placeholder="e.g., Week 2 Severe Convective Storm Evaluation"
+                  placeholder={
+                    locale === "hi"
+                      ? "उदा., सप्ताह 2 गंभीर संवहनी तूफान मूल्यांकन"
+                      : "e.g., Week 2 Severe Convective Storm Evaluation"
+                  }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                  Subject
+                  {locale === "hi" ? "विषय" : "Subject"}
                 </label>
                 <select
                   value={quizSubject}
@@ -850,7 +1088,7 @@ export function TrainerDashboardClient({
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                  Linked Course
+                  {locale === "hi" ? "संबंधित पाठ्यक्रम" : "Linked Course"}
                 </label>
                 <select
                   value={quizCourseId}
@@ -859,7 +1097,7 @@ export function TrainerDashboardClient({
                 >
                   {courses.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.code} — {c.title}
+                      {c.code} — {locale === "hi" ? c.titleHi : c.title}
                     </option>
                   ))}
                 </select>
@@ -867,7 +1105,7 @@ export function TrainerDashboardClient({
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                  Competency Domain
+                  {locale === "hi" ? "दक्षता क्षेत्र" : "Competency Domain"}
                 </label>
                 <select
                   value={quizCompId}
@@ -876,7 +1114,7 @@ export function TrainerDashboardClient({
                 >
                   {competencies.map((comp) => (
                     <option key={comp.id} value={comp.id}>
-                      {comp.code} — {comp.title}
+                      {comp.code} — {locale === "hi" ? comp.titleHi : comp.title}
                     </option>
                   ))}
                 </select>
@@ -884,7 +1122,7 @@ export function TrainerDashboardClient({
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                  Strict Deadline
+                  {locale === "hi" ? "अनिवार्य अंतिम तिथि" : "Strict Deadline"}
                 </label>
                 <input
                   type="datetime-local"
@@ -897,7 +1135,7 @@ export function TrainerDashboardClient({
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                  Passing Score (%)
+                  {locale === "hi" ? "उत्तीर्ण अंक (%)" : "Passing Score (%)"}
                 </label>
                 <input
                   type="number"
@@ -913,7 +1151,7 @@ export function TrainerDashboardClient({
 
               <div>
                 <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                  Duration (Minutes)
+                  {locale === "hi" ? "अवधि (मिनट)" : "Duration (Minutes)"}
                 </label>
                 <input
                   type="number"
@@ -931,7 +1169,9 @@ export function TrainerDashboardClient({
             <div className="space-y-4 pt-2">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-sm text-slate-800">
-                  MCQ Questions ({draftQuestions.length})
+                  {locale === "hi"
+                    ? `MCQ प्रश्न (${draftQuestions.length})`
+                    : `MCQ Questions (${draftQuestions.length})`}
                 </h3>
                 <button
                   type="button"
@@ -949,7 +1189,7 @@ export function TrainerDashboardClient({
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Add Question</span>
+                  <span>{locale === "hi" ? "प्रश्न जोड़ें" : "Add Question"}</span>
                 </button>
               </div>
 
@@ -960,7 +1200,7 @@ export function TrainerDashboardClient({
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-[#0c2d57]">
-                      Question {qIdx + 1}
+                      {locale === "hi" ? `प्रश्न ${qIdx + 1}` : `Question ${qIdx + 1}`}
                     </span>
                     {draftQuestions.length > 1 && (
                       <button
@@ -972,7 +1212,7 @@ export function TrainerDashboardClient({
                         }
                         className="text-xs text-red-600 hover:underline cursor-pointer"
                       >
-                        Remove
+                        {locale === "hi" ? "हटाएं" : "Remove"}
                       </button>
                     )}
                   </div>
@@ -989,7 +1229,11 @@ export function TrainerDashboardClient({
                         )
                       );
                     }}
-                    placeholder="Enter meteorological question prompt..."
+                    placeholder={
+                      locale === "hi"
+                        ? "मौसम विज्ञान प्रश्न दर्ज करें..."
+                        : "Enter meteorological question prompt..."
+                    }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
                   />
 
@@ -1039,7 +1283,11 @@ export function TrainerDashboardClient({
                               })
                             );
                           }}
-                          placeholder={`Option ${optIdx + 1}`}
+                          placeholder={
+                            locale === "hi"
+                              ? `विकल्प ${optIdx + 1}`
+                              : `Option ${optIdx + 1}`
+                          }
                           className="w-full text-xs focus:outline-none"
                         />
                       </div>
@@ -1063,7 +1311,11 @@ export function TrainerDashboardClient({
               <CalendarClock className="w-4 h-4" />
               <span>
                 {creatingQuiz
-                  ? "Publishing..."
+                  ? locale === "hi"
+                    ? "प्रकाशित हो रहा है..."
+                    : "Publishing..."
+                  : locale === "hi"
+                  ? "समयबद्ध MCQ परीक्षा प्रकाशित करें"
                   : "Publish Timed MCQ Assessment"}
               </span>
             </button>
@@ -1071,82 +1323,457 @@ export function TrainerDashboardClient({
         </div>
       )}
 
-      {/* TAB 3: AUTHORED COURSES & FEEDBACK */}
+      {/* TAB 3: AUTHORED COURSES, COURSE CREATOR & FEEDBACK */}
       {activeTab === "COURSES" && (
-        <div className="grid lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+        <div className="space-y-6">
+          <div className="grid lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+              <div className="flex items-center gap-2 text-[#0c2d57]">
+                <BookOpen className="w-5 h-5 text-[#ea580c]" />
+                <h2 className="font-bold text-base">
+                  {locale === "hi"
+                    ? "मेरे द्वारा संचालित पाठ्यक्रम"
+                    : "Authored IMD Courses"}
+                </h2>
+              </div>
+              {ownCourses.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  {locale === "hi"
+                    ? "अभी तक कोई पाठ्यक्रम नहीं बनाया गया है।"
+                    : "No courses authored yet."}
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {ownCourses.map((c) => (
+                    <Link
+                      key={c.id}
+                      href={`/courses/${c.id}`}
+                      className="rounded-xl border border-slate-200 p-4 flex items-center justify-between gap-3 hover:border-[#0c2d57] transition block"
+                    >
+                      <div>
+                        <span className="text-xs font-bold bg-blue-50 text-[#0c2d57] px-2 py-0.5 rounded">
+                          {c.code}
+                        </span>
+                        <div className="font-semibold text-sm text-slate-900 mt-1">
+                          {locale === "hi" ? c.titleHi : c.title}
+                        </div>
+                      </div>
+                      <div className="text-xs text-slate-600 shrink-0">
+                        {c.moduleCount}{" "}
+                        {locale === "hi" ? "मॉड्यूल" : "modules"} •{" "}
+                        {c.enrollmentCount}{" "}
+                        {locale === "hi" ? "प्रशिक्षु" : "trainees"}
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="font-bold text-base text-[#0c2d57]">
+                  {locale === "hi"
+                    ? "प्रशिक्षु प्रतिक्रिया एवं रेटिंग"
+                    : "Trainee Course & Material Feedback"}
+                </h2>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 text-xs font-bold">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                  {user.profile.rating.toFixed(1)}{" "}
+                  {locale === "hi" ? "औसत" : "avg"}
+                </span>
+              </div>
+
+              {feedbacks.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  {locale === "hi"
+                    ? "अभी तक कोई प्रतिक्रिया प्राप्त नहीं हुई है।"
+                    : "No trainee feedback received yet."}
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {feedbacks.map((fb) => (
+                    <div
+                      key={fb.id}
+                      className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-1"
+                    >
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-slate-900">
+                          {locale === "hi" && fb.authorNameHi
+                            ? fb.authorNameHi
+                            : fb.authorName}{" "}
+                          • {fb.courseCode}
+                        </span>
+                        <span className="font-bold text-amber-700">
+                          {fb.rating}/5 ★
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-700">{fb.comment}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Create New IMD Course & Modules Form */}
+          <form
+            onSubmit={handleCreateCourse}
+            className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4"
+          >
             <div className="flex items-center gap-2 text-[#0c2d57]">
               <BookOpen className="w-5 h-5 text-[#ea580c]" />
               <h2 className="font-bold text-base">
                 {locale === "hi"
-                  ? "मेरे द्वारा संचालित पाठ्यक्रम"
-                  : "Authored IMD Courses"}
+                  ? "नया आईएमडी पाठ्यक्रम एवं मॉड्यूल बनाएं"
+                  : "Create New IMD Course & Modules"}
               </h2>
             </div>
-            <div className="space-y-3">
-              {ownCourses.map((c) => (
-                <Link
-                  key={c.id}
-                  href={`/courses/${c.id}`}
-                  className="rounded-xl border border-slate-200 p-4 flex items-center justify-between gap-3 hover:border-[#0c2d57] transition block"
+
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                  {locale === "hi" ? "पाठ्यक्रम कोड" : "Course Code"}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={courseCode}
+                  onChange={(e) => setCourseCode(e.target.value)}
+                  placeholder="e.g., IMD-305"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                  {locale === "hi"
+                    ? "पाठ्यक्रम शीर्षक (अंग्रेज़ी)"
+                    : "Course Title (English)"}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={courseTitle}
+                  onChange={(e) => setCourseTitle(e.target.value)}
+                  placeholder={
+                    locale === "hi"
+                      ? "उदा., तटीय AWS डेटा आत्मसात"
+                      : "e.g., Coastal AWS Telemetry & Flood Nowcasting"
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                  {locale === "hi"
+                    ? "पाठ्यक्रम शीर्षक (हिंदी — वैकल्पिक)"
+                    : "Course Title (Hindi — optional)"}
+                </label>
+                <input
+                  type="text"
+                  value={courseTitleHi}
+                  onChange={(e) => setCourseTitleHi(e.target.value)}
+                  placeholder="हिंदी शीर्षक (वैकल्पिक)"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                  {locale === "hi" ? "आईएमडी विषय" : "Subject"}
+                </label>
+                <select
+                  value={courseSubject}
+                  onChange={(e) => setCourseSubject(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
                 >
-                  <div>
-                    <span className="text-xs font-bold bg-blue-50 text-[#0c2d57] px-2 py-0.5 rounded">
-                      {c.code}
+                  {IMD_SUBJECTS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                  {locale === "hi" ? "दक्षता क्षेत्र" : "Competency Domain"}
+                </label>
+                <select
+                  value={courseCompId}
+                  onChange={(e) => setCourseCompId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                >
+                  <option value="">
+                    {locale === "hi" ? "कोई विशिष्ट दक्षता नहीं" : "General IMD Track"}
+                  </option>
+                  {competencies.map((comp) => (
+                    <option key={comp.id} value={comp.id}>
+                      {comp.code} — {locale === "hi" ? comp.titleHi : comp.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                  {locale === "hi" ? "स्तर" : "Level"}
+                </label>
+                <select
+                  value={courseLevel}
+                  onChange={(e) => setCourseLevel(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                >
+                  <option value="Beginner">
+                    {locale === "hi" ? "प्रारंभिक (Beginner)" : "Beginner"}
+                  </option>
+                  <option value="Intermediate">
+                    {locale === "hi" ? "मध्यम (Intermediate)" : "Intermediate"}
+                  </option>
+                  <option value="Advanced">
+                    {locale === "hi" ? "उन्नत (Advanced)" : "Advanced"}
+                  </option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                  {locale === "hi" ? "अवधि (घंटे)" : "Duration (Hours)"}
+                </label>
+                <input
+                  type="number"
+                  min={0.5}
+                  step={0.5}
+                  value={courseHours}
+                  onChange={(e) =>
+                    setCourseHours(Number.parseFloat(e.target.value) || 4)
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="sm:col-span-2 lg:col-span-3">
+                <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                  {locale === "hi" ? "पाठ्यक्रम विवरण" : "Course Description"}
+                </label>
+                <textarea
+                  required
+                  rows={2}
+                  value={courseDesc}
+                  onChange={(e) => setCourseDesc(e.target.value)}
+                  placeholder={
+                    locale === "hi"
+                      ? "पाठ्यक्रम के उद्देश्य और सीखने के परिणाम..."
+                      : "Outline operational objectives and trainee outcomes..."
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-3 pt-2">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-sm text-slate-800">
+                  {locale === "hi"
+                    ? `पाठ्यक्रम मॉड्यूल (${draftModules.length})`
+                    : `Course Modules (${draftModules.length})`}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDraftModules((prev) => [
+                      ...prev,
+                      {
+                        title: "",
+                        contentType: "READING",
+                        contentUrl: "",
+                        body: "",
+                        durationMin: 25,
+                      },
+                    ])
+                  }
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{locale === "hi" ? "मॉड्यूल जोड़ें" : "Add Module"}</span>
+                </button>
+              </div>
+
+              {draftModules.map((mod, mIdx) => (
+                <div
+                  key={mIdx}
+                  className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-[#0c2d57]">
+                      {locale === "hi" ? `मॉड्यूल ${mIdx + 1}` : `Module ${mIdx + 1}`}
                     </span>
-                    <div className="font-semibold text-sm text-slate-900 mt-1">
-                      {locale === "hi" ? c.titleHi : c.title}
+                    {draftModules.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraftModules((prev) =>
+                            prev.filter((_, i) => i !== mIdx)
+                          )
+                        }
+                        className="text-xs text-red-600 hover:underline cursor-pointer"
+                      >
+                        {locale === "hi" ? "हटाएं" : "Remove"}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid sm:grid-cols-12 gap-3">
+                    <div className="sm:col-span-6">
+                      <input
+                        type="text"
+                        required
+                        value={mod.title}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDraftModules((prev) =>
+                            prev.map((item, i) =>
+                              i === mIdx ? { ...item, title: val } : item
+                            )
+                          );
+                        }}
+                        placeholder={
+                          locale === "hi" ? "मॉड्यूल शीर्षक..." : "Module title..."
+                        }
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <select
+                        value={mod.contentType}
+                        onChange={(e) => {
+                          const val = e.target.value as DraftModule["contentType"];
+                          setDraftModules((prev) =>
+                            prev.map((item, i) =>
+                              i === mIdx ? { ...item, contentType: val } : item
+                            )
+                          );
+                        }}
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                      >
+                        <option value="READING">READING</option>
+                        <option value="VIDEO">VIDEO</option>
+                        <option value="PPT">PPT</option>
+                        <option value="PDF">PDF</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-3">
+                      <input
+                        type="number"
+                        min={5}
+                        value={mod.durationMin}
+                        onChange={(e) => {
+                          const val = Number.parseInt(e.target.value, 10) || 20;
+                          setDraftModules((prev) =>
+                            prev.map((item, i) =>
+                              i === mIdx ? { ...item, durationMin: val } : item
+                            )
+                          );
+                        }}
+                        placeholder="Min"
+                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                      />
                     </div>
                   </div>
-                  <div className="text-xs text-slate-600 shrink-0">
-                    {c.moduleCount} modules • {c.enrollmentCount} trainees
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={mod.contentUrl}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDraftModules((prev) =>
+                          prev.map((item, i) =>
+                            i === mIdx ? { ...item, contentUrl: val } : item
+                          )
+                        );
+                      }}
+                      placeholder={
+                        locale === "hi"
+                          ? "वैकल्पिक वीडियो / PDF URL या फ़ाइल अपलोड करें"
+                          : "Optional Video / PPT / PDF URL or upload file"
+                      }
+                      className="flex-1 min-w-[200px] rounded-lg border border-slate-300 px-3 py-2 text-xs bg-white"
+                    />
+                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-xs font-semibold text-[#0c2d57] cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {uploadingModIdx === mIdx
+                          ? locale === "hi"
+                            ? "अपलोड..."
+                            : "Uploading..."
+                          : locale === "hi"
+                          ? "फ़ाइल संलग्न करें"
+                          : "Attach File"}
+                      </span>
+                      <input
+                        type="file"
+                        accept=".mp4,.webm,.pdf,.ppt,.pptx,.doc,.docx"
+                        onChange={(e) => handleModuleUpload(mIdx, e)}
+                        className="hidden"
+                      />
+                    </label>
                   </div>
-                </Link>
+
+                  <textarea
+                    required
+                    rows={2}
+                    value={mod.body}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDraftModules((prev) =>
+                        prev.map((item, i) =>
+                          i === mIdx ? { ...item, body: val } : item
+                        )
+                      );
+                    }}
+                    placeholder={
+                      locale === "hi"
+                        ? "मॉड्यूल पठन सामग्री और SOP विवरण..."
+                        : "Module reading notes, SOP steps, or lecture summary..."
+                    }
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                  />
+                </div>
               ))}
             </div>
-          </div>
 
-          <div className="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-bold text-base text-[#0c2d57]">
-                {locale === "hi"
-                  ? "प्रशिक्षु प्रतिक्रिया एवं रेटिंग"
-                  : "Trainee Course & Material Feedback"}
-              </h2>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 text-xs font-bold">
-                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-                {user.profile.rating.toFixed(1)} avg
-              </span>
-            </div>
-
-            {feedbacks.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                No trainee feedback received yet.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {feedbacks.map((fb) => (
-                  <div
-                    key={fb.id}
-                    className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-1"
-                  >
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-900">
-                        {locale === "hi" && fb.authorNameHi
-                          ? fb.authorNameHi
-                          : fb.authorName}{" "}
-                        • {fb.courseCode}
-                      </span>
-                      <span className="font-bold text-amber-700">
-                        {fb.rating}/5 ★
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-700">{fb.comment}</p>
-                  </div>
-                ))}
+            {courseMsg && (
+              <div
+                className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
+                  courseMsg.type === "ok"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                    : "bg-red-50 border-red-200 text-red-700"
+                }`}
+              >
+                {courseMsg.text}
               </div>
             )}
-          </div>
+
+            <button
+              type="submit"
+              disabled={creatingCourse}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#ea580c] hover:bg-[#c2410c] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>
+                {creatingCourse
+                  ? locale === "hi"
+                    ? "प्रकाशित हो रहा है..."
+                    : "Publishing Course..."
+                  : locale === "hi"
+                  ? "नया पाठ्यक्रम प्रकाशित करें"
+                  : "Publish Course & Modules"}
+              </span>
+            </button>
+          </form>
         </div>
       )}
 
@@ -1168,7 +1795,7 @@ export function TrainerDashboardClient({
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                Qualifications
+                {locale === "hi" ? "योग्यता" : "Qualifications"}
               </label>
               <input
                 type="text"
@@ -1180,7 +1807,7 @@ export function TrainerDashboardClient({
 
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-                Years of Experience
+                {locale === "hi" ? "अनुभव (वर्ष)" : "Years of Experience"}
               </label>
               <input
                 type="number"
@@ -1196,7 +1823,9 @@ export function TrainerDashboardClient({
 
           <div>
             <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-              Subject Expertise Tags (Comma-separated — powers Competency Mapping)
+              {locale === "hi"
+                ? "विषय विशेषज्ञता टैग (अल्पविराम से अलग — दक्षता मानचित्रण हेतु)"
+                : "Subject Expertise Tags (Comma-separated — powers Competency Mapping)"}
             </label>
             <input
               type="text"
@@ -1208,7 +1837,7 @@ export function TrainerDashboardClient({
 
           <div>
             <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-              Bio (English)
+              {locale === "hi" ? "परिचय (अंग्रेज़ी)" : "Bio (English)"}
             </label>
             <textarea
               rows={2}
@@ -1220,7 +1849,7 @@ export function TrainerDashboardClient({
 
           <div>
             <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
-              Bio (Hindi)
+              {locale === "hi" ? "परिचय (हिंदी)" : "Bio (Hindi)"}
             </label>
             <textarea
               rows={2}
@@ -1241,7 +1870,13 @@ export function TrainerDashboardClient({
             disabled={savingProfile}
             className="px-5 py-2.5 rounded-xl bg-[#0c2d57] hover:bg-[#133e75] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
           >
-            {savingProfile ? "Saving..." : "Save Trainer Profile"}
+            {savingProfile
+              ? locale === "hi"
+                ? "सहेजा जा रहा है..."
+                : "Saving..."
+              : locale === "hi"
+              ? "प्रशिक्षक प्रोफ़ाइल सहेजें"
+              : "Save Trainer Profile"}
           </button>
         </form>
       )}

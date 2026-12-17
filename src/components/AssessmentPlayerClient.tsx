@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -10,12 +10,14 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Download,
   Lock,
   Sparkles,
   Users,
   XCircle,
 } from "lucide-react";
 import { useLanguage } from "./LanguageProvider";
+import { downloadCsvFile } from "@/lib/csv";
 import type { CompetencyStatus, RecommendedCourse } from "@/lib/competency";
 
 interface QuestionItem {
@@ -90,6 +92,12 @@ export function AssessmentPlayerClient({
   const [issuedCertCode, setIssuedCertCode] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState<number>(
+    assessment.durationMin * 60
+  );
+  const answersRef = useRef(answers);
+  answersRef.current = answers;
+  const autoSubmittedRef = useRef(false);
 
   const backHref =
     userRole === "ADMIN"
@@ -101,68 +109,100 @@ export function AssessmentPlayerClient({
   const canAttempt =
     userRole === "TRAINEE" && !assessment.isExpired && !submission;
 
+  const submitAssessment = useCallback(
+    async (answersPayload: Record<string, number>) => {
+      setError(null);
+      setSubmitting(true);
+      try {
+        const res = await fetch(`/api/assessments/${assessment.id}/submit`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ answers: answersPayload }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setError(data.error || "Failed to submit assessment.");
+          return;
+        }
+
+        setSubmission({
+          id: data.submission.id,
+          scorePct: data.submission.scorePct,
+          passed: data.submission.passed,
+          answers: answersPayload,
+          submittedAt: data.submission.submittedAt,
+        });
+
+        const reviewMap = new Map<
+          string,
+          { correctIndex: number; explanation: string | null }
+        >(
+          (data.review || []).map(
+            (r: {
+              questionId: string;
+              correctIndex: number;
+              explanation: string | null;
+            }) => [r.questionId, r]
+          )
+        );
+
+        setQuestions((prev) =>
+          prev.map((q) => {
+            const r = reviewMap.get(q.id);
+            return r
+              ? {
+                  ...q,
+                  correctIndex: r.correctIndex,
+                  explanation: r.explanation,
+                }
+              : q;
+          })
+        );
+
+        if (assessment.isBaseline && data.competencyProfile) {
+          setCompetencyResult({
+            competencies: data.competencyProfile.competencies,
+            recommendations: data.competencyProfile.recommendations,
+          });
+        }
+        if (data.certificate?.certificateCode) {
+          setIssuedCertCode(data.certificate.certificateCode);
+        }
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [assessment.id, assessment.isBaseline]
+  );
+
+  useEffect(() => {
+    if (!canAttempt) return;
+    autoSubmittedRef.current = false;
+    const interval = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          if (!autoSubmittedRef.current) {
+            autoSubmittedRef.current = true;
+            void submitAssessment(answersRef.current);
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [canAttempt, submitAssessment]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      const res = await fetch(`/api/assessments/${assessment.id}/submit`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error || "Failed to submit assessment.");
-        return;
-      }
+    await submitAssessment(answers);
+  };
 
-      setSubmission({
-        id: data.submission.id,
-        scorePct: data.submission.scorePct,
-        passed: data.submission.passed,
-        answers,
-        submittedAt: data.submission.submittedAt,
-      });
-
-      const reviewMap = new Map<
-        string,
-        { correctIndex: number; explanation: string | null }
-      >(
-        (data.review || []).map(
-          (r: {
-            questionId: string;
-            correctIndex: number;
-            explanation: string | null;
-          }) => [r.questionId, r]
-        )
-      );
-
-      setQuestions((prev) =>
-        prev.map((q) => {
-          const r = reviewMap.get(q.id);
-          return r
-            ? {
-                ...q,
-                correctIndex: r.correctIndex,
-                explanation: r.explanation,
-              }
-            : q;
-        })
-      );
-
-      if (assessment.isBaseline && data.competencyProfile) {
-        setCompetencyResult({
-          competencies: data.competencyProfile.competencies,
-          recommendations: data.competencyProfile.recommendations,
-        });
-      }
-      if (data.certificate?.certificateCode) {
-        setIssuedCertCode(data.certificate.certificateCode);
-      }
-    } finally {
-      setSubmitting(false);
-    }
+  const formatTimer = (totalSec: number) => {
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   };
 
   return (
@@ -192,11 +232,26 @@ export function AssessmentPlayerClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-600">
-            <span className="inline-flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5 text-[#0c2d57]" />
-              {assessment.durationMin} min
+            {canAttempt ? (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono text-xs font-bold ${
+                  secondsLeft < 60
+                    ? "bg-red-100 text-red-700 border border-red-300 animate-pulse"
+                    : "bg-blue-50 text-[#0c2d57] border border-blue-200"
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>{formatTimer(secondsLeft)}</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5 text-[#0c2d57]" />
+                {assessment.durationMin} {locale === "hi" ? "मिनट" : "min"}
+              </span>
+            )}
+            <span>
+              {locale === "hi" ? "उत्तीर्ण अंक" : "Pass"} ≥ {assessment.passingScore}%
             </span>
-            <span>Pass ≥ {assessment.passingScore}%</span>
             {assessment.deadline && (
               <span
                 className={`inline-flex items-center gap-1 ${
@@ -280,6 +335,15 @@ export function AssessmentPlayerClient({
               onClick={() => {
                 setSubmission(null);
                 setAnswers({});
+                setIssuedCertCode(null);
+                setQuestions((prev) =>
+                  prev.map((q) => ({
+                    ...q,
+                    correctIndex: null,
+                    explanation: null,
+                  }))
+                );
+                setSecondsLeft(assessment.durationMin * 60);
               }}
               className="px-4 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-100 cursor-pointer"
             >
@@ -523,22 +587,68 @@ export function AssessmentPlayerClient({
       {/* Trainer/Admin Monitoring Table */}
       {userRole !== "TRAINEE" && (
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div className="p-5 border-b border-slate-200 flex items-center gap-2 text-[#0c2d57]">
-            <Users className="w-5 h-5 text-[#ea580c]" />
-            <h2 className="font-bold text-base">
-              {locale === "hi"
-                ? "प्रशिक्षु भागीदारी एवं स्कोर निगरानी"
-                : "Trainee Participation & Score Monitoring"}
-            </h2>
+          <div className="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-[#0c2d57]">
+              <Users className="w-5 h-5 text-[#ea580c]" />
+              <h2 className="font-bold text-base">
+                {locale === "hi"
+                  ? "प्रशिक्षु भागीदारी एवं स्कोर निगरानी"
+                  : "Trainee Participation & Score Monitoring"}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                downloadCsvFile(
+                  `assessment-scores-${assessment.id}.csv`,
+                  [
+                    "Assessment",
+                    "Trainee Name",
+                    "Email",
+                    "Division",
+                    "Cadre",
+                    "Status",
+                    "Score (%)",
+                    "Result",
+                    "Submitted At",
+                  ],
+                  monitoring.map((r) => [
+                    assessment.title,
+                    r.name,
+                    r.email,
+                    r.department,
+                    r.cadre,
+                    r.status,
+                    r.scorePct ?? "",
+                    r.passed === null ? "" : r.passed ? "PASS" : "FAIL",
+                    r.submittedAt ?? "",
+                  ])
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>
+                {locale === "hi" ? "स्कोर CSV निर्यात करें" : "Export Scores CSV"}
+              </span>
+            </button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <th className="py-3 px-4">Trainee</th>
-                  <th className="py-3 px-4">Division / Cadre</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Score</th>
+                  <th className="py-3 px-4">
+                    {locale === "hi" ? "प्रशिक्षु" : "Trainee"}
+                  </th>
+                  <th className="py-3 px-4">
+                    {locale === "hi" ? "प्रभाग / संवर्ग" : "Division / Cadre"}
+                  </th>
+                  <th className="py-3 px-4">
+                    {locale === "hi" ? "स्थिति" : "Status"}
+                  </th>
+                  <th className="py-3 px-4">
+                    {locale === "hi" ? "अंक" : "Score"}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
