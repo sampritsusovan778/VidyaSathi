@@ -23,3 +23,5 @@ Thumbs.db
 # Uploaded library assets
 /public/uploads/*
 !/public/uploads/.gitkeep
+
+.planning/
