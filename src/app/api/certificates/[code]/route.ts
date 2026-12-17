@@ -15,7 +15,6 @@ export async function GET(
         select: {
           name: true,
           nameHi: true,
-          email: true,
           department: true,
           departmentHi: true,
           cadre: true,

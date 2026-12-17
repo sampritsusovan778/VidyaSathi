@@ -8,10 +8,14 @@ export const SESSION_COOKIE_NAME = "vs_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 function getSessionSecret(): string {
-  return (
-    process.env.SESSION_SECRET ||
-    "vidyasathi-moes-imd-capacity-connect-2026-dev-fallback"
-  );
+  const secret = process.env.SESSION_SECRET;
+  if (secret) return secret;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "SESSION_SECRET environment variable must be set in production."
+    );
+  }
+  return "vidyasathi-moes-imd-capacity-connect-2026-dev-fallback";
 }
 
 export function hashPassword(password: string): string {
