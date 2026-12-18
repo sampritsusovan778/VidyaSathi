@@ -1,8 +1,11 @@
 import crypto from "node:crypto";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import type { ApprovalStatus, Role } from "@prisma/client";
 import { prisma } from "./prisma";
+
+export { DEMO_ACCOUNTS } from "./demo-accounts";
 
 export const SESSION_COOKIE_NAME = "vs_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
@@ -86,7 +89,7 @@ export function verifySessionToken(token: string): SessionPayload | null {
   }
 }
 
-export async function getCurrentUser() {
+export const getCurrentUser = cache(async () => {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
@@ -115,7 +118,7 @@ export async function getCurrentUser() {
   });
 
   return user;
-}
+});
 
 export function getRoleDashboardPath(role: Role): string {
   switch (role) {
@@ -158,33 +161,3 @@ export async function requireApprovedUser(allowedRoles?: Role[]) {
   }
   return { user, errorResponse: null };
 }
-
-export const DEMO_ACCOUNTS = [
-  {
-    role: "TRAINEE" as const,
-    labelEn: "Trainee (IMD Scientist-B)",
-    labelHi: "प्रशिक्षु (आईएमडी वैज्ञानिक-बी)",
-    email: "trainee@imd.gov.in",
-    password: "Demo@IMD2026",
-    hintEn: "Cyclone Warning Division • Pre-approved",
-    hintHi: "चक्रवात चेतावनी प्रभाग • पूर्व-स्वीकृत",
-  },
-  {
-    role: "TRAINER" as const,
-    labelEn: "Trainer (Senior Faculty)",
-    labelHi: "प्रशिक्षक (वरिष्ठ संकाय)",
-    email: "trainer@imd.gov.in",
-    password: "Demo@IMD2026",
-    hintEn: "Radar & Observation Directorate • Pre-approved",
-    hintHi: "रडार एवं प्रेक्षण निदेशालय • पूर्व-स्वीकृत",
-  },
-  {
-    role: "ADMIN" as const,
-    labelEn: "Admin (MoES Nodal Officer)",
-    labelHi: "प्रशासक (मंत्रालय नोडल अधिकारी)",
-    email: "admin@imd.gov.in",
-    password: "Demo@IMD2026",
-    hintEn: "MoES Capacity Building Cell • Pre-approved",
-    hintHi: "पृथ्वी विज्ञान मंत्रालय प्रकोष्ठ • पूर्व-स्वीकृत",
-  },
-] as const;

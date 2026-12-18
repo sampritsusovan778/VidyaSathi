@@ -21,6 +21,7 @@ export async function PATCH(
     summaryHi?: string;
     badge?: string;
     badgeHi?: string;
+    linkUrl?: string | null;
     isPinned?: boolean;
   } = {};
 
@@ -39,14 +40,27 @@ export async function PATCH(
     data.summaryHi = String(body.summaryHi).trim();
   if (body.badge !== undefined) data.badge = String(body.badge).trim();
   if (body.badgeHi !== undefined) data.badgeHi = String(body.badgeHi).trim();
+  if (body.linkUrl !== undefined) {
+    const cleaned = body.linkUrl ? String(body.linkUrl).trim() : "";
+    if (cleaned && !cleaned.startsWith("/") && !cleaned.startsWith("https://")) {
+      return NextResponse.json(
+        { error: "Notice link URL must start with / or https://." },
+        { status: 400 }
+      );
+    }
+    data.linkUrl = cleaned || null;
+  }
   if (body.isPinned !== undefined) data.isPinned = Boolean(body.isPinned);
 
-  const notice = await prisma.homepageNotice.update({
-    where: { id },
-    data,
-  });
-
-  return NextResponse.json({ notice });
+  try {
+    const notice = await prisma.homepageNotice.update({
+      where: { id },
+      data,
+    });
+    return NextResponse.json({ notice });
+  } catch {
+    return NextResponse.json({ error: "Notice not found." }, { status: 404 });
+  }
 }
 
 export async function DELETE(
@@ -57,6 +71,10 @@ export async function DELETE(
   if (errorResponse) return errorResponse;
 
   const { id } = await context.params;
-  await prisma.homepageNotice.delete({ where: { id } });
-  return NextResponse.json({ ok: true });
+  try {
+    await prisma.homepageNotice.delete({ where: { id } });
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ error: "Notice not found." }, { status: 404 });
+  }
 }

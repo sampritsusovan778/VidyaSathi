@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ResourceType } from "@prisma/client";
 import { requireApprovedUser } from "@/lib/auth";
+import { isValidAssetUrl, resolveSubjectHi } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(request: Request) {
@@ -26,30 +27,6 @@ export async function GET(request: Request) {
   return NextResponse.json({ resources });
 }
 
-const SUBJECT_HI_MAP: Record<string, string> = {
-  "Doppler Radar Meteorology": "डॉप्लर रडार मौसम विज्ञान",
-  "Tropical Cyclone Forecasting": "उष्णकटिबंधीय चक्रवात पूर्वानुमान",
-  "Numerical Weather Prediction": "संख्यात्मक मौसम पूर्वानुमान",
-  Agrometeorology: "कृषि मौसम विज्ञान",
-  "Satellite Meteorology": "उपग्रह मौसम विज्ञान",
-};
-
-function isValidResourceUrl(raw: string): boolean {
-  if (
-    raw.startsWith("/uploads/") ||
-    raw.startsWith("/resources/") ||
-    raw.startsWith("/library/")
-  ) {
-    return true;
-  }
-  try {
-    const parsed = new URL(raw);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
-
 export async function POST(request: Request) {
   const { user, errorResponse } = await requireApprovedUser(["TRAINER", "ADMIN"]);
   if (errorResponse || !user) return errorResponse!;
@@ -58,8 +35,7 @@ export async function POST(request: Request) {
   const title = String(body.title ?? "").trim();
   const titleHi = String(body.titleHi ?? title).trim();
   const subject = String(body.subject ?? "").trim();
-  const rawSubjectHi = body.subjectHi ? String(body.subjectHi).trim() : "";
-  const subjectHi = rawSubjectHi || SUBJECT_HI_MAP[subject] || subject;
+  const subjectHi = resolveSubjectHi(subject, body.subjectHi);
   const url = String(body.url ?? "").trim();
   const description = String(body.description ?? "").trim();
   const descriptionHi = String(body.descriptionHi ?? description).trim();
@@ -81,7 +57,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!isValidResourceUrl(url)) {
+  if (!isValidAssetUrl(url)) {
     return NextResponse.json(
       {
         error:

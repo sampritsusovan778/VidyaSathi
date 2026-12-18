@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApprovedUser } from "@/lib/auth";
+import { resolveSubjectHi } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 
 export async function GET(request: Request) {
@@ -17,10 +18,10 @@ export async function GET(request: Request) {
       ...(query
         ? {
             OR: [
-              { title: { contains: query } },
-              { titleHi: { contains: query } },
-              { code: { contains: query } },
-              { subject: { contains: query } },
+              { title: { contains: query, mode: "insensitive" } },
+              { titleHi: { contains: query, mode: "insensitive" } },
+              { code: { contains: query, mode: "insensitive" } },
+              { subject: { contains: query, mode: "insensitive" } },
             ],
           }
         : {}),
@@ -72,7 +73,7 @@ export async function POST(request: Request) {
   const description = String(body.description ?? "").trim();
   const descriptionHi = String(body.descriptionHi ?? "").trim() || description;
   const subject = String(body.subject ?? "").trim();
-  const subjectHi = String(body.subjectHi ?? "").trim() || subject;
+  const subjectHi = resolveSubjectHi(subject, body.subjectHi);
   const level = String(body.level ?? "Intermediate").trim() || "Intermediate";
   const durationHours = Math.max(
     0.5,

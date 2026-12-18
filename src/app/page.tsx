@@ -50,6 +50,7 @@ export default async function HomePage() {
         summaryHi: n.summaryHi,
         badge: n.badge,
         badgeHi: n.badgeHi,
+        linkUrl: n.linkUrl,
         isPinned: n.isPinned,
         publishedAt: n.publishedAt.toISOString(),
       }))}

@@ -10,10 +10,12 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Download,
+  Edit3,
   ExternalLink,
   FileText,
   FolderKanban,
   Plus,
+  RotateCcw,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -48,6 +50,7 @@ interface ResourceItem {
   trainerId: string;
   trainerName: string;
   trainerNameHi: string | null;
+  courseId?: string | null;
   courseCode: string | null;
 }
 
@@ -60,11 +63,27 @@ interface AssessmentItem {
   isBaseline: boolean;
   passingScore: number;
   durationMin: number;
+  enableProctoring: boolean;
+  requireWebcam: boolean;
+  maxAttempts: number;
   deadline: string | null;
   isExpired: boolean;
   questionCount: number;
   submissionCount: number;
+  flaggedCount: number;
+  autoSubmittedCount: number;
   courseCode: string | null;
+}
+
+interface CourseRosterItem {
+  userId: string;
+  name: string;
+  nameHi: string | null;
+  email: string;
+  department: string;
+  status: string;
+  progressPct: number;
+  completedAt: string | null;
 }
 
 interface MonitoringRow {
@@ -78,6 +97,7 @@ interface MonitoringRow {
   scorePct: number | null;
   passed: boolean | null;
   submittedAt: string | null;
+  attemptsUsed?: number;
   proctoringStatus?: string | null;
   violationCount?: number;
   autoSubmitted?: boolean;
@@ -140,12 +160,17 @@ export function TrainerDashboardClient({
     code: string;
     title: string;
     titleHi: string;
+    description?: string;
+    descriptionHi?: string;
     subject: string;
     level: string;
     durationHours: number;
+    isPublished?: boolean;
     isOwn: boolean;
     moduleCount: number;
     enrollmentCount: number;
+    certificatesCount?: number;
+    enrollments?: CourseRosterItem[];
   }>;
   competencies: Array<{
     id: string;
@@ -189,6 +214,7 @@ export function TrainerDashboardClient({
   const [libSearch, setLibSearch] = useState("");
   const [libSubjectFilter, setLibSubjectFilter] = useState("ALL");
   const [libFormatFilter, setLibFormatFilter] = useState("ALL");
+  const [editingResourceId, setEditingResourceId] = useState<string | null>(null);
   const [previewResource, setPreviewResource] =
     useState<ViewerResourceItem | null>(null);
 
@@ -203,6 +229,18 @@ export function TrainerDashboardClient({
   const [expandedMonitorUserId, setExpandedMonitorUserId] = useState<
     string | null
   >(null);
+  const [resettingUserId, setResettingUserId] = useState<string | null>(null);
+
+  // Edit Assessment state
+  const [editingAssessmentId, setEditingAssessmentId] = useState<string | null>(null);
+  const [editQuizTitle, setEditQuizTitle] = useState("");
+  const [editQuizDeadline, setEditQuizDeadline] = useState("");
+  const [editQuizPassing, setEditQuizPassing] = useState(70);
+  const [editQuizDuration, setEditQuizDuration] = useState(15);
+  const [editQuizMaxAttempts, setEditQuizMaxAttempts] = useState(2);
+  const [editQuizProctor, setEditQuizProctor] = useState(true);
+  const [editQuizWebcam, setEditQuizWebcam] = useState(true);
+  const [savingQuizEdit, setSavingQuizEdit] = useState(false);
 
   // MCQ Creator state
   const [quizTitle, setQuizTitle] = useState("");
@@ -265,6 +303,23 @@ export function TrainerDashboardClient({
     type: "ok" | "err";
     text: string;
   } | null>(null);
+  const [expandedRosterCourseId, setExpandedRosterCourseId] = useState<
+    string | null
+  >(null);
+  const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
+  const [editCourseTitle, setEditCourseTitle] = useState("");
+  const [editCourseTitleHi, setEditCourseTitleHi] = useState("");
+  const [editCourseDesc, setEditCourseDesc] = useState("");
+  const [editCourseSubject, setEditCourseSubject] = useState(IMD_SUBJECTS[0]);
+  const [editCourseLevel, setEditCourseLevel] = useState("Intermediate");
+  const [editCourseHours, setEditCourseHours] = useState(4);
+  const [editCoursePublished, setEditCoursePublished] = useState(true);
+  const [appendModuleTitle, setAppendModuleTitle] = useState("");
+  const [appendModuleType, setAppendModuleType] =
+    useState<DraftModule["contentType"]>("READING");
+  const [appendModuleUrl, setAppendModuleUrl] = useState("");
+  const [appendModuleBody, setAppendModuleBody] = useState("");
+  const [savingCourseEdit, setSavingCourseEdit] = useState(false);
 
   useEffect(() => {
     if (!selectedAssessmentId || activeTab !== "ASSESSMENTS") return;
@@ -309,13 +364,29 @@ export function TrainerDashboardClient({
     }
   };
 
+  const resetLibraryForm = () => {
+    setEditingResourceId(null);
+    setResTitle("");
+    setResTitleHi("");
+    setResType("VIDEO");
+    setResSubject(IMD_SUBJECTS[0]);
+    setResCourseId("");
+    setResUrl("");
+    setResDesc("");
+    setResSizeLabel("");
+  };
+
   const handleCreateResource = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingResource(true);
     setLibMsg(null);
     try {
-      const res = await fetch("/api/library", {
-        method: "POST",
+      const targetUrl = editingResourceId
+        ? `/api/library/${editingResourceId}`
+        : "/api/library";
+      const method = editingResourceId ? "PATCH" : "POST";
+      const res = await fetch(targetUrl, {
+        method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: resTitle,
@@ -325,43 +396,51 @@ export function TrainerDashboardClient({
           url: resUrl,
           description: resDesc,
           fileSizeLabel: resSizeLabel || undefined,
-          courseId: resCourseId || undefined,
+          courseId: resCourseId || (editingResourceId ? null : undefined),
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setLibMsg(data.error || "Failed to add library resource.");
+        setLibMsg(data.error || "Failed to save library resource.");
         return;
       }
-      setResources((prev) => [
-        {
-          id: data.resource.id,
-          title: data.resource.title,
-          titleHi: data.resource.titleHi,
-          resourceType: data.resource.resourceType,
-          subject: data.resource.subject,
-          subjectHi: data.resource.subjectHi,
-          url: data.resource.url,
-          description: data.resource.description,
-          descriptionHi: data.resource.descriptionHi,
-          fileSizeLabel: data.resource.fileSizeLabel,
-          trainerId: user.id,
-          trainerName: data.resource.trainer.name,
-          trainerNameHi: data.resource.trainer.nameHi,
-          courseCode: data.resource.course?.code ?? null,
-        },
-        ...prev,
-      ]);
-      setResTitle("");
-      setResTitleHi("");
-      setResUrl("");
-      setResDesc("");
-      setResSizeLabel("");
-      setLibMsg(
-        locale === "hi"
-          ? "पुस्तकालय संसाधन जोड़ा गया और प्रशिक्षुओं के लिए उपलब्ध है।"
-          : "Resource added to Shared Trainer Library."
-      );
+      const mappedItem: ResourceItem = {
+        id: data.resource.id,
+        title: data.resource.title,
+        titleHi: data.resource.titleHi,
+        resourceType: data.resource.resourceType,
+        subject: data.resource.subject,
+        subjectHi: data.resource.subjectHi,
+        url: data.resource.url,
+        description: data.resource.description,
+        descriptionHi: data.resource.descriptionHi,
+        fileSizeLabel: data.resource.fileSizeLabel,
+        trainerId: user.id,
+        trainerName: data.resource.trainer.name,
+        trainerNameHi: data.resource.trainer.nameHi,
+        courseId: data.resource.course?.id ?? null,
+        courseCode: data.resource.course?.code ?? null,
+      };
+      if (editingResourceId) {
+        setResources((prev) =>
+          prev.map((item) =>
+            item.id === editingResourceId ? mappedItem : item
+          )
+        );
+        setLibMsg(
+          locale === "hi"
+            ? "पुस्तकालय संसाधन अपडेट हो गया।"
+            : "Library resource updated."
+        );
+      } else {
+        setResources((prev) => [mappedItem, ...prev]);
+        setLibMsg(
+          locale === "hi"
+            ? "पुस्तकालय संसाधन जोड़ा गया और प्रशिक्षुओं के लिए उपलब्ध है।"
+            : "Resource added to Shared Trainer Library."
+        );
+      }
+      resetLibraryForm();
       router.refresh();
     } finally {
       setSavingResource(false);
@@ -412,10 +491,15 @@ export function TrainerDashboardClient({
         isBaseline: false,
         passingScore: data.assessment.passingScore,
         durationMin: data.assessment.durationMin,
+        enableProctoring: data.assessment.enableProctoring ?? quizEnableProctoring,
+        requireWebcam: data.assessment.requireWebcam ?? quizRequireWebcam,
+        maxAttempts: data.assessment.maxAttempts ?? quizMaxAttempts,
         deadline: data.assessment.deadline,
         isExpired: new Date() > new Date(data.assessment.deadline),
         questionCount: data.assessment._count.questions,
         submissionCount: 0,
+        flaggedCount: 0,
+        autoSubmittedCount: 0,
         courseCode: data.assessment.course?.code ?? null,
       };
       setAssessments((prev) => [created, ...prev]);
@@ -437,6 +521,202 @@ export function TrainerDashboardClient({
       router.refresh();
     } finally {
       setCreatingQuiz(false);
+    }
+  };
+
+  const handleResetTraineeAttempt = async (
+    traineeId: string,
+    traineeName: string
+  ) => {
+    if (!selectedAssessmentId) return;
+    const confirmed = window.confirm(
+      locale === "hi"
+        ? `क्या आप ${traineeName} का नवीनतम प्रयास रीसेट करना चाहते हैं?`
+        : `Reset latest submission attempt for ${traineeName} so they can retry?`
+    );
+    if (!confirmed) return;
+    setResettingUserId(traineeId);
+    try {
+      const res = await fetch(
+        `/api/assessments/${selectedAssessmentId}?resetUserId=${encodeURIComponent(
+          traineeId
+        )}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        const refreshed = await fetch(`/api/assessments/${selectedAssessmentId}`);
+        if (refreshed.ok) {
+          const data = await refreshed.json();
+          if (Array.isArray(data.monitoring)) {
+            setMonitoringRows(data.monitoring);
+          }
+        }
+        router.refresh();
+      }
+    } finally {
+      setResettingUserId(null);
+    }
+  };
+
+  const handleSaveAssessmentEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAssessmentId) return;
+    setSavingQuizEdit(true);
+    setQuizMsg(null);
+    try {
+      const res = await fetch(`/api/assessments/${editingAssessmentId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: editQuizTitle,
+          deadline: editQuizDeadline || null,
+          passingScore: editQuizPassing,
+          durationMin: editQuizDuration,
+          maxAttempts: editQuizMaxAttempts,
+          enableProctoring: editQuizProctor,
+          requireWebcam: editQuizProctor ? editQuizWebcam : false,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setQuizMsg(data.error || "Failed to update assessment.");
+        return;
+      }
+      setAssessments((prev) =>
+        prev.map((a) =>
+          a.id === editingAssessmentId
+            ? {
+                ...a,
+                title: data.assessment.title,
+                titleHi: data.assessment.titleHi,
+                deadline: data.assessment.deadline,
+                isExpired: data.assessment.isExpired,
+                passingScore: data.assessment.passingScore,
+                durationMin: data.assessment.durationMin,
+                maxAttempts: data.assessment.maxAttempts,
+                enableProctoring: data.assessment.enableProctoring,
+                requireWebcam: data.assessment.requireWebcam,
+              }
+            : a
+        )
+      );
+      setEditingAssessmentId(null);
+      setQuizMsg(
+        locale === "hi"
+          ? "परीक्षा सेटिंग्स अपडेट हो गईं।"
+          : "Assessment settings & deadline updated."
+      );
+      router.refresh();
+    } finally {
+      setSavingQuizEdit(false);
+    }
+  };
+
+  const handleDeleteAssessment = async (a: AssessmentItem) => {
+    if (a.isBaseline) return;
+    const ok = window.confirm(
+      locale === "hi"
+        ? `क्या आप "${a.titleHi}" परीक्षा को हटाना चाहते हैं?`
+        : `Delete assessment "${a.title}"? This will remove all questions and submissions.`
+    );
+    if (!ok) return;
+    const res = await fetch(`/api/assessments/${a.id}`, { method: "DELETE" });
+    if (res.ok) {
+      setAssessments((prev) => {
+        const next = prev.filter((item) => item.id !== a.id);
+        if (selectedAssessmentId === a.id) {
+          setSelectedAssessmentId(next[0]?.id ?? "");
+        }
+        return next;
+      });
+      router.refresh();
+    }
+  };
+
+  const handleSaveCourseEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCourseId) return;
+    setSavingCourseEdit(true);
+    setCourseMsg(null);
+    try {
+      const payload: Record<string, unknown> = {
+        title: editCourseTitle,
+        titleHi: editCourseTitleHi || editCourseTitle,
+        description: editCourseDesc,
+        subject: editCourseSubject,
+        level: editCourseLevel,
+        durationHours: editCourseHours,
+        isPublished: editCoursePublished,
+      };
+      if (appendModuleTitle.trim() && appendModuleBody.trim()) {
+        payload.newModule = {
+          title: appendModuleTitle.trim(),
+          contentType: appendModuleType,
+          contentUrl: appendModuleUrl.trim() || null,
+          body: appendModuleBody.trim(),
+          durationMin: 25,
+        };
+      }
+      const res = await fetch(`/api/courses/${editingCourseId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCourseMsg({
+          type: "err",
+          text: data.error || "Failed to update course.",
+        });
+        return;
+      }
+      setCourses((prev) =>
+        prev.map((c) =>
+          c.id === editingCourseId
+            ? {
+                ...c,
+                title: data.course.title,
+                titleHi: data.course.titleHi,
+                description: data.course.description,
+                descriptionHi: data.course.descriptionHi,
+                subject: data.course.subject,
+                level: data.course.level,
+                durationHours: data.course.durationHours,
+                isPublished: data.course.isPublished,
+                moduleCount: data.course._count?.modules ?? c.moduleCount,
+              }
+            : c
+        )
+      );
+      setEditingCourseId(null);
+      setAppendModuleTitle("");
+      setAppendModuleUrl("");
+      setAppendModuleBody("");
+      setCourseMsg({
+        type: "ok",
+        text:
+          locale === "hi"
+            ? `${data.course.code} पाठ्यक्रम अपडेट हो गया।`
+            : `${data.course.code} updated successfully.`,
+      });
+      router.refresh();
+    } finally {
+      setSavingCourseEdit(false);
+    }
+  };
+
+  const handleDeleteCourse = async (courseId: string, code: string) => {
+    const ok = window.confirm(
+      locale === "hi"
+        ? `क्या आप पाठ्यक्रम ${code} को हटाना चाहते हैं?`
+        : `Delete course ${code}? Enrolled trainees and modules will be removed.`
+    );
+    if (!ok) return;
+    const res = await fetch(`/api/courses/${courseId}`, { method: "DELETE" });
+    if (res.ok) {
+      setCourses((prev) => prev.filter((c) => c.id !== courseId));
+      if (editingCourseId === courseId) setEditingCourseId(null);
+      router.refresh();
     }
   };
 
@@ -528,12 +808,17 @@ export function TrainerDashboardClient({
           code: data.course.code,
           title: data.course.title,
           titleHi: data.course.titleHi,
+          description: data.course.description,
+          descriptionHi: data.course.descriptionHi,
           subject: data.course.subject,
           level: data.course.level,
           durationHours: data.course.durationHours,
+          isPublished: true,
           isOwn: true,
           moduleCount: data.course._count?.modules ?? draftModules.length,
           enrollmentCount: 0,
+          certificatesCount: 0,
+          enrollments: [],
         },
         ...prev,
       ]);
@@ -653,13 +938,28 @@ export function TrainerDashboardClient({
             onSubmit={handleCreateResource}
             className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4 h-fit"
           >
-            <div className="flex items-center gap-2 text-[#0c2d57]">
-              <FolderKanban className="w-5 h-5 text-[#ea580c]" />
-              <h2 className="font-bold text-base">
-                {locale === "hi"
-                  ? "नई शिक्षण सामग्री जोड़ें"
-                  : "Upload / Attach Library Resource"}
-              </h2>
+            <div className="flex items-center justify-between gap-2 text-[#0c2d57]">
+              <div className="flex items-center gap-2">
+                <FolderKanban className="w-5 h-5 text-[#ea580c]" />
+                <h2 className="font-bold text-base">
+                  {editingResourceId
+                    ? locale === "hi"
+                      ? "पुस्तकालय संसाधन संपादित करें"
+                      : "Edit Library Resource"
+                    : locale === "hi"
+                    ? "नई शिक्षण सामग्री जोड़ें"
+                    : "Upload / Attach Library Resource"}
+                </h2>
+              </div>
+              {editingResourceId && (
+                <button
+                  type="button"
+                  onClick={resetLibraryForm}
+                  className="text-xs text-slate-500 hover:underline cursor-pointer"
+                >
+                  {locale === "hi" ? "रद्द करें" : "Cancel"}
+                </button>
+              )}
             </div>
 
             <div>
@@ -834,8 +1134,12 @@ export function TrainerDashboardClient({
             >
               {savingResource
                 ? locale === "hi"
-                  ? "प्रकाशित हो रहा है..."
-                  : "Publishing..."
+                  ? "सहेजा जा रहा है..."
+                  : "Saving..."
+                : editingResourceId
+                ? locale === "hi"
+                  ? "संसाधन अपडेट करें"
+                  : "Update Resource"
                 : locale === "hi"
                 ? "साझा पुस्तकालय में प्रकाशित करें"
                 : "Publish to Shared Library"}
@@ -974,14 +1278,45 @@ export function TrainerDashboardClient({
                         <ExternalLink className="w-4 h-4" />
                       </a>
                       {r.trainerId === user.id && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteResource(r.id)}
-                          className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 cursor-pointer"
-                          title="Delete resource"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingResourceId(r.id);
+                              setResTitle(r.title);
+                              setResTitleHi(r.titleHi);
+                              setResType(
+                                (["VIDEO", "PPT", "PDF", "STUDY_MATERIAL"].includes(
+                                  r.resourceType
+                                )
+                                  ? r.resourceType
+                                  : "STUDY_MATERIAL") as
+                                  | "VIDEO"
+                                  | "PPT"
+                                  | "PDF"
+                                  | "STUDY_MATERIAL"
+                              );
+                              setResSubject(r.subject);
+                              setResCourseId(r.courseId ?? "");
+                              setResUrl(r.url);
+                              setResDesc(r.description);
+                              setResSizeLabel(r.fileSizeLabel ?? "");
+                              setLibMsg(null);
+                            }}
+                            className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                            title={locale === "hi" ? "संपादित करें" : "Edit resource"}
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteResource(r.id)}
+                            className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 cursor-pointer"
+                            title="Delete resource"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -994,6 +1329,273 @@ export function TrainerDashboardClient({
       {/* TAB 2: SUBJECT-WISE MCQ ASSESSMENTS & TRAINEE MONITORING */}
       {activeTab === "ASSESSMENTS" && (
         <div className="space-y-6">
+          {/* Assessments Directory with Proctoring Flag Pills & Edit/Delete */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[#0c2d57]">
+                <ShieldCheck className="w-5 h-5 text-[#ea580c]" />
+                <h2 className="font-bold text-base">
+                  {locale === "hi"
+                    ? "प्रकाशित MCQ परीक्षाएं एवं प्रॉक्टरिंग स्थिति"
+                    : "Assessments & Proctoring Integrity Flags"}
+                </h2>
+              </div>
+              <span className="text-xs text-slate-500">
+                {assessments.length}{" "}
+                {locale === "hi" ? "मूल्यांकन" : "assessments"}
+              </span>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-3">
+              {assessments.map((a) => (
+                <div
+                  key={a.id}
+                  className={`rounded-xl border p-4 space-y-2.5 ${
+                    selectedAssessmentId === a.id
+                      ? "border-[#0c2d57] bg-blue-50/30"
+                      : "border-slate-200"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                        {a.courseCode && (
+                          <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0c2d57] text-[10px] font-bold">
+                            {a.courseCode}
+                          </span>
+                        )}
+                        {a.isBaseline && (
+                          <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
+                            {locale === "hi" ? "आधारभूत" : "Baseline"}
+                          </span>
+                        )}
+                        {a.autoSubmittedCount > 0 ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 text-red-800 text-[10px] font-bold">
+                            <ShieldAlert className="w-3 h-3" />
+                            <span>
+                              {a.autoSubmittedCount}{" "}
+                              {locale === "hi" ? "स्वतः सबमिट" : "Auto-Submitted"}
+                            </span>
+                          </span>
+                        ) : a.flaggedCount > 0 ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold">
+                            <AlertTriangle className="w-3 h-3" />
+                            <span>
+                              {a.flaggedCount}{" "}
+                              {locale === "hi" ? "चिह्नित" : "Flagged"}
+                            </span>
+                          </span>
+                        ) : a.submissionCount > 0 ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                            <ShieldCheck className="w-3 h-3" />
+                            <span>{locale === "hi" ? "सभी स्वच्छ" : "All Clean"}</span>
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                            {locale === "hi" ? "कोई सबमिशन नहीं" : "No Submissions"}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedAssessmentId(a.id)}
+                        className="text-left font-bold text-sm text-slate-900 hover:text-[#0c2d57] cursor-pointer"
+                      >
+                        {locale === "hi" ? a.titleHi : a.title}
+                      </button>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {a.questionCount} MCQs • {a.durationMin}m •{" "}
+                        {locale === "hi" ? "उत्तीर्ण" : "Pass"} {a.passingScore}% •{" "}
+                        {locale === "hi" ? "अधिकतम प्रयास" : "Max"} {a.maxAttempts}
+                        {a.deadline
+                          ? ` • ${new Date(a.deadline).toLocaleDateString()}`
+                          : ""}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingAssessmentId(a.id);
+                          setEditQuizTitle(a.title);
+                          setEditQuizDeadline(
+                            a.deadline
+                              ? new Date(a.deadline).toISOString().slice(0, 16)
+                              : ""
+                          );
+                          setEditQuizPassing(a.passingScore);
+                          setEditQuizDuration(a.durationMin);
+                          setEditQuizMaxAttempts(a.maxAttempts);
+                          setEditQuizProctor(a.enableProctoring);
+                          setEditQuizWebcam(a.requireWebcam);
+                        }}
+                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                        title={locale === "hi" ? "संपादित करें" : "Edit assessment"}
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      {!a.isBaseline && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAssessment(a)}
+                          className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 cursor-pointer"
+                          title={locale === "hi" ? "हटाएं" : "Delete assessment"}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {editingAssessmentId && (
+              <form
+                onSubmit={handleSaveAssessmentEdit}
+                className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-xs uppercase text-[#0c2d57]">
+                    {locale === "hi"
+                      ? "परीक्षा एवं समय-सीमा संपादन"
+                      : "Edit Assessment Settings & Deadline"}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setEditingAssessmentId(null)}
+                    className="text-xs text-slate-500 hover:underline cursor-pointer"
+                  >
+                    {locale === "hi" ? "रद्द करें" : "Cancel"}
+                  </button>
+                </div>
+                <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {locale === "hi" ? "शीर्षक" : "Title"}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editQuizTitle}
+                      onChange={(e) => setEditQuizTitle(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {locale === "hi" ? "अंतिम तिथि" : "Deadline"}
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={editQuizDeadline}
+                      onChange={(e) => setEditQuizDeadline(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {locale === "hi" ? "उत्तीर्ण %" : "Pass %"}
+                    </label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={100}
+                      value={editQuizPassing}
+                      onChange={(e) =>
+                        setEditQuizPassing(
+                          Number.parseInt(e.target.value, 10) || 70
+                        )
+                      }
+                      className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        {locale === "hi" ? "मिनट" : "Min"}
+                      </label>
+                      <input
+                        type="number"
+                        min={5}
+                        max={180}
+                        value={editQuizDuration}
+                        onChange={(e) =>
+                          setEditQuizDuration(
+                            Number.parseInt(e.target.value, 10) || 15
+                          )
+                        }
+                        className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        {locale === "hi" ? "प्रयास" : "Tries"}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={5}
+                        value={editQuizMaxAttempts}
+                        onChange={(e) =>
+                          setEditQuizMaxAttempts(
+                            Math.min(
+                              5,
+                              Math.max(1, Number.parseInt(e.target.value, 10) || 2)
+                            )
+                          )
+                        }
+                        className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-4 text-xs">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={editQuizProctor}
+                        onChange={(e) => {
+                          setEditQuizProctor(e.target.checked);
+                          if (!e.target.checked) setEditQuizWebcam(false);
+                        }}
+                      />
+                      <span>
+                        {locale === "hi" ? "प्रॉक्टरिंग सक्रिय" : "Proctoring Enabled"}
+                      </span>
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        disabled={!editQuizProctor}
+                        checked={editQuizProctor && editQuizWebcam}
+                        onChange={(e) => setEditQuizWebcam(e.target.checked)}
+                      />
+                      <span>
+                        {locale === "hi" ? "वेबकैम आवश्यक" : "Webcam Required"}
+                      </span>
+                    </label>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={savingQuizEdit}
+                    className="px-4 py-1.5 rounded-lg bg-[#0c2d57] hover:bg-[#133e75] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {savingQuizEdit
+                      ? locale === "hi"
+                        ? "सहेज रहा है..."
+                        : "Saving..."
+                      : locale === "hi"
+                      ? "परिवर्तन सहेजें"
+                      : "Save Changes"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+
           {/* Monitoring Table */}
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1112,6 +1714,9 @@ export function TrainerDashboardClient({
                       <th className="py-2.5 px-3">
                         {locale === "hi" ? "सबमिट समय" : "Submitted"}
                       </th>
+                      <th className="py-2.5 px-3 text-right">
+                        {locale === "hi" ? "कार्रवाई" : "Action"}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1159,6 +1764,18 @@ export function TrainerDashboardClient({
                               {row.scorePct !== null
                                 ? `${row.scorePct}% (${row.passed ? "PASS" : "FAIL"})`
                                 : "—"}
+                              {row.attemptsUsed && row.attemptsUsed > 0 ? (
+                                <div className="text-[11px] font-normal text-slate-500">
+                                  {row.attemptsUsed}{" "}
+                                  {row.attemptsUsed === 1
+                                    ? locale === "hi"
+                                      ? "प्रयास"
+                                      : "attempt"
+                                    : locale === "hi"
+                                    ? "प्रयास"
+                                    : "attempts"}
+                                </div>
+                              ) : null}
                             </td>
                             <td className="py-2.5 px-3 text-xs">
                               {row.proctoringStatus ? (
@@ -1232,10 +1849,31 @@ export function TrainerDashboardClient({
                                 ? new Date(row.submittedAt).toLocaleString()
                                 : "—"}
                             </td>
+                            <td className="py-2.5 px-3 text-right">
+                              {row.status === "SUBMITTED" ? (
+                                <button
+                                  type="button"
+                                  disabled={resettingUserId === row.userId}
+                                  onClick={() =>
+                                    handleResetTraineeAttempt(row.userId, row.name)
+                                  }
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-300 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer disabled:opacity-50"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                  <span>
+                                    {locale === "hi"
+                                      ? "प्रयास रीसेट"
+                                      : "Reset Attempt"}
+                                  </span>
+                                </button>
+                              ) : (
+                                <span className="text-xs text-slate-400">—</span>
+                              )}
+                            </td>
                           </tr>
                           {isExpanded && logs.length > 0 && (
                             <tr className="bg-slate-50">
-                              <td colSpan={6} className="px-3 py-2.5 text-xs">
+                              <td colSpan={7} className="px-3 py-2.5 text-xs">
                                 <ul className="space-y-1 text-slate-600">
                                   {logs.map((l, idx) => (
                                     <li
@@ -1636,28 +2274,316 @@ export function TrainerDashboardClient({
                 </p>
               ) : (
                 <div className="space-y-3">
-                  {ownCourses.map((c) => (
-                    <Link
-                      key={c.id}
-                      href={`/courses/${c.id}`}
-                      className="rounded-xl border border-slate-200 p-4 flex items-center justify-between gap-3 hover:border-[#0c2d57] transition block"
+                  {ownCourses.map((c) => {
+                    const isRosterOpen = expandedRosterCourseId === c.id;
+                    const roster = c.enrollments ?? [];
+                    return (
+                      <div
+                        key={c.id}
+                        className="rounded-xl border border-slate-200 p-4 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-bold bg-blue-50 text-[#0c2d57] px-2 py-0.5 rounded">
+                                {c.code}
+                              </span>
+                              <span className="text-[11px] text-slate-500">
+                                {c.moduleCount}{" "}
+                                {locale === "hi" ? "मॉड्यूल" : "modules"} •{" "}
+                                {c.enrollmentCount}{" "}
+                                {locale === "hi" ? "प्रशिक्षु" : "trainees"} •{" "}
+                                {c.certificatesCount ?? 0}{" "}
+                                {locale === "hi" ? "प्रमाणपत्र" : "certs"}
+                              </span>
+                            </div>
+                            <Link
+                              href={`/courses/${c.id}`}
+                              className="block font-semibold text-sm text-slate-900 hover:text-[#0c2d57] hover:underline mt-1"
+                            >
+                              {locale === "hi" ? c.titleHi : c.title}
+                            </Link>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedRosterCourseId(
+                                  isRosterOpen ? null : c.id
+                                )
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#0c2d57] text-xs font-semibold cursor-pointer"
+                            >
+                              <Users className="w-3.5 h-3.5" />
+                              <span>
+                                {isRosterOpen
+                                  ? locale === "hi"
+                                    ? "सूची छिपाएं"
+                                    : "Hide Roster"
+                                  : locale === "hi"
+                                  ? "नामांकन सूची"
+                                  : "View Roster"}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingCourseId(c.id);
+                                setEditCourseTitle(c.title);
+                                setEditCourseTitleHi(c.titleHi);
+                                setEditCourseDesc(c.description ?? "");
+                                setEditCourseSubject(c.subject);
+                                setEditCourseLevel(c.level);
+                                setEditCourseHours(c.durationHours);
+                                setEditCoursePublished(c.isPublished ?? true);
+                                setAppendModuleTitle("");
+                                setAppendModuleUrl("");
+                                setAppendModuleBody("");
+                              }}
+                              className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                              title={locale === "hi" ? "पाठ्यक्रम संपादित करें" : "Edit course"}
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCourse(c.id, c.code)}
+                              className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 cursor-pointer"
+                              title={locale === "hi" ? "पाठ्यक्रम हटाएं" : "Delete course"}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {isRosterOpen && (
+                          <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-2">
+                            <div className="flex items-center justify-between text-xs font-bold text-[#0c2d57]">
+                              <span>
+                                {locale === "hi"
+                                  ? "नामांकित प्रशिक्षु प्रगति"
+                                  : "Enrolled Trainee Roster"}
+                              </span>
+                              <span className="text-emerald-700">
+                                {c.certificatesCount ?? 0}{" "}
+                                {locale === "hi"
+                                  ? "प्रमाणपत्र जारी"
+                                  : "certificates issued"}
+                              </span>
+                            </div>
+                            {roster.length === 0 ? (
+                              <p className="text-xs text-slate-500">
+                                {locale === "hi"
+                                  ? "अभी तक कोई प्रशिक्षु नामांकित नहीं है।"
+                                  : "No trainees enrolled yet."}
+                              </p>
+                            ) : (
+                              <div className="space-y-2">
+                                {roster.map((enr) => (
+                                  <div
+                                    key={enr.userId}
+                                    className="bg-white rounded-lg border border-slate-200 p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="font-semibold text-slate-900">
+                                        {locale === "hi" && enr.nameHi
+                                          ? enr.nameHi
+                                          : enr.name}
+                                      </div>
+                                      <div className="text-[11px] text-slate-500 truncate">
+                                        {enr.email} • {enr.department}
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                      <div className="w-24 h-2 bg-slate-200 rounded-full overflow-hidden">
+                                        <div
+                                          className="h-full bg-[#15803d]"
+                                          style={{ width: `${enr.progressPct}%` }}
+                                        />
+                                      </div>
+                                      <span className="font-bold text-slate-800 w-9 text-right">
+                                        {enr.progressPct}%
+                                      </span>
+                                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">
+                                        {formatEnumLabel(enr.status, locale)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {editingCourseId && (
+                    <form
+                      onSubmit={handleSaveCourseEdit}
+                      className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3"
                     >
-                      <div>
-                        <span className="text-xs font-bold bg-blue-50 text-[#0c2d57] px-2 py-0.5 rounded">
-                          {c.code}
-                        </span>
-                        <div className="font-semibold text-sm text-slate-900 mt-1">
-                          {locale === "hi" ? c.titleHi : c.title}
+                      <div className="flex items-center justify-between">
+                        <h3 className="font-bold text-xs uppercase text-[#0c2d57]">
+                          {locale === "hi"
+                            ? "पाठ्यक्रम विवरण संपादित करें"
+                            : "Edit Course & Append Module"}
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => setEditingCourseId(null)}
+                          className="text-xs text-slate-500 hover:underline cursor-pointer"
+                        >
+                          {locale === "hi" ? "रद्द करें" : "Cancel"}
+                        </button>
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="text"
+                          required
+                          value={editCourseTitle}
+                          onChange={(e) => setEditCourseTitle(e.target.value)}
+                          placeholder={locale === "hi" ? "शीर्षक" : "Title"}
+                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                        />
+                        <input
+                          type="text"
+                          value={editCourseTitleHi}
+                          onChange={(e) => setEditCourseTitleHi(e.target.value)}
+                          placeholder={
+                            locale === "hi" ? "हिंदी शीर्षक" : "Title (Hindi)"
+                          }
+                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                        />
+                        <select
+                          value={editCourseSubject}
+                          onChange={(e) => setEditCourseSubject(e.target.value)}
+                          className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                        >
+                          {IMD_SUBJECTS.map((s) => (
+                            <option key={s} value={s}>
+                              {s}
+                            </option>
+                          ))}
+                        </select>
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={editCourseLevel}
+                            onChange={(e) => setEditCourseLevel(e.target.value)}
+                            placeholder="Level"
+                            className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                          />
+                          <input
+                            type="number"
+                            step="0.5"
+                            min={0.5}
+                            value={editCourseHours}
+                            onChange={(e) =>
+                              setEditCourseHours(
+                                Number.parseFloat(e.target.value) || 4
+                              )
+                            }
+                            className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                          />
                         </div>
                       </div>
-                      <div className="text-xs text-slate-600 shrink-0">
-                        {c.moduleCount}{" "}
-                        {locale === "hi" ? "मॉड्यूल" : "modules"} •{" "}
-                        {c.enrollmentCount}{" "}
-                        {locale === "hi" ? "प्रशिक्षु" : "trainees"}
+                      <textarea
+                        rows={2}
+                        required
+                        value={editCourseDesc}
+                        onChange={(e) => setEditCourseDesc(e.target.value)}
+                        placeholder={locale === "hi" ? "विवरण" : "Description"}
+                        className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                      />
+                      <div className="border-t border-slate-200 pt-2.5 space-y-2">
+                        <div className="text-[11px] font-bold text-slate-600">
+                          {locale === "hi"
+                            ? "वैकल्पिक: नया मॉड्यूल जोड़ें"
+                            : "Optional: Append New Module"}
+                        </div>
+                        <div className="grid sm:grid-cols-3 gap-2">
+                          <input
+                            type="text"
+                            value={appendModuleTitle}
+                            onChange={(e) => setAppendModuleTitle(e.target.value)}
+                            placeholder={
+                              locale === "hi" ? "मॉड्यूल शीर्षक" : "Module title"
+                            }
+                            className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                          />
+                          <select
+                            value={appendModuleType}
+                            onChange={(e) =>
+                              setAppendModuleType(
+                                e.target.value as DraftModule["contentType"]
+                              )
+                            }
+                            className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                          >
+                            <option value="READING">
+                              {formatEnumLabel("READING", locale)}
+                            </option>
+                            <option value="VIDEO">
+                              {formatEnumLabel("VIDEO", locale)}
+                            </option>
+                            <option value="PPT">
+                              {formatEnumLabel("PPT", locale)}
+                            </option>
+                            <option value="PDF">
+                              {formatEnumLabel("PDF", locale)}
+                            </option>
+                          </select>
+                          <input
+                            type="text"
+                            value={appendModuleUrl}
+                            onChange={(e) => setAppendModuleUrl(e.target.value)}
+                            placeholder="https://... (optional)"
+                            className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                          />
+                        </div>
+                        <textarea
+                          rows={2}
+                          value={appendModuleBody}
+                          onChange={(e) => setAppendModuleBody(e.target.value)}
+                          placeholder={
+                            locale === "hi"
+                              ? "नए मॉड्यूल की सामग्री..."
+                              : "Module lesson notes / summary..."
+                          }
+                          className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                        />
                       </div>
-                    </Link>
-                  ))}
+                      <div className="flex items-center justify-between">
+                        <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={editCoursePublished}
+                            onChange={(e) =>
+                              setEditCoursePublished(e.target.checked)
+                            }
+                          />
+                          <span>
+                            {locale === "hi" ? "प्रकाशित" : "Published"}
+                          </span>
+                        </label>
+                        <button
+                          type="submit"
+                          disabled={savingCourseEdit}
+                          className="px-4 py-1.5 rounded-lg bg-[#0c2d57] hover:bg-[#133e75] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          {savingCourseEdit
+                            ? locale === "hi"
+                              ? "सहेज रहा है..."
+                              : "Saving..."
+                            : locale === "hi"
+                            ? "पाठ्यक्रम सहेजें"
+                            : "Save Course Changes"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </div>
               )}
             </div>

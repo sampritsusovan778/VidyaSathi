@@ -58,6 +58,9 @@ export async function POST(request: Request) {
     ).trim();
     const bio = body.bio ? String(body.bio).trim() : null;
 
+    const parsedExp = Number.parseInt(experienceText, 10);
+    const experienceYears = Number.isNaN(parsedExp) ? 5 : Math.max(0, parsedExp);
+
     const user = await prisma.user.create({
       data: {
         email,
@@ -86,7 +89,7 @@ export async function POST(request: Request) {
               trainerProfile: {
                 create: {
                   qualifications,
-                  experienceYears: Number.parseInt(experienceText, 10) || 5,
+                  experienceYears,
                   subjectExpertiseTags: interestsOrTags,
                   ...(bio ? { bio, bioHi: bio } : {}),
                 },

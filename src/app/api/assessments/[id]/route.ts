@@ -1,22 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireApprovedUser } from "@/lib/auth";
+import { aggregateMonitoringRows, parseViolationLogs } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
-
-export interface ViolationLogEntry {
-  timestamp: string;
-  type: string;
-  message: string;
-}
-
-function parseViolationLogs(raw: string | null | undefined): ViolationLogEntry[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
 
 export async function GET(
   _request: Request,
@@ -95,7 +80,6 @@ export async function GET(
     });
   }
 
-  // Trainer & Admin receive trainee participation & score monitoring table
   const [trainees, submissions] = await Promise.all([
     prisma.user.findMany({
       where: { role: "TRAINEE", approvalStatus: "APPROVED" },
@@ -116,38 +100,7 @@ export async function GET(
     }),
   ]);
 
-  const submissionByUser = new Map<string, (typeof submissions)[number]>();
-  for (const sub of submissions) {
-    if (!submissionByUser.has(sub.userId)) {
-      submissionByUser.set(sub.userId, sub);
-    }
-  }
-
-  const monitoring = trainees.map((t) => {
-    const sub = submissionByUser.get(t.id);
-    return {
-      userId: t.id,
-      name: t.name,
-      nameHi: t.nameHi,
-      email: t.email,
-      department: t.department,
-      cadre: t.cadre,
-      employeeCode: t.employeeCode,
-      status: sub
-        ? "SUBMITTED"
-        : isExpired
-        ? "MISSED_DEADLINE"
-        : "PENDING",
-      scorePct: sub?.scorePct ?? null,
-      passed: sub?.passed ?? null,
-      submittedAt: sub?.submittedAt.toISOString() ?? null,
-      proctoringStatus: sub?.proctoringStatus ?? null,
-      violationCount: sub?.violationCount ?? 0,
-      autoSubmitted: sub?.autoSubmitted ?? false,
-      webcamActive: sub?.webcamActive ?? false,
-      violationLogs: sub ? parseViolationLogs(sub.violationLogsJson) : [],
-    };
-  });
+  const monitoring = aggregateMonitoringRows(trainees, submissions, isExpired);
 
   return NextResponse.json({
     assessment: {
@@ -167,4 +120,154 @@ export async function GET(
     },
     monitoring,
   });
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const { user, errorResponse } = await requireApprovedUser(["TRAINER", "ADMIN"]);
+  if (errorResponse || !user) return errorResponse!;
+
+  const { id } = await context.params;
+  const existing = await prisma.assessment.findUnique({ where: { id } });
+  if (!existing) {
+    return NextResponse.json(
+      { error: "Assessment not found." },
+      { status: 404 }
+    );
+  }
+
+  const body = await request.json().catch(() => ({}));
+  const data: {
+    title?: string;
+    titleHi?: string;
+    deadline?: Date | null;
+    passingScore?: number;
+    durationMin?: number;
+    enableProctoring?: boolean;
+    requireWebcam?: boolean;
+    maxAttempts?: number;
+  } = {};
+
+  if (body.title !== undefined) {
+    const t = String(body.title).trim();
+    if (!t) {
+      return NextResponse.json(
+        { error: "Title cannot be empty." },
+        { status: 400 }
+      );
+    }
+    data.title = t;
+    if (body.titleHi === undefined && existing.titleHi === existing.title) {
+      data.titleHi = t;
+    }
+  }
+  if (body.titleHi !== undefined) {
+    data.titleHi = String(body.titleHi).trim() || data.title || existing.titleHi;
+  }
+  if (body.deadline !== undefined) {
+    if (!body.deadline) {
+      data.deadline = null;
+    } else {
+      const parsed = new Date(String(body.deadline));
+      if (Number.isNaN(parsed.getTime())) {
+        return NextResponse.json(
+          { error: "Invalid deadline date/time." },
+          { status: 400 }
+        );
+      }
+      data.deadline = parsed;
+    }
+  }
+  if (body.passingScore !== undefined) {
+    data.passingScore = Math.min(
+      100,
+      Math.max(10, Number.parseInt(String(body.passingScore), 10) || 70)
+    );
+  }
+  if (body.durationMin !== undefined) {
+    data.durationMin = Math.max(
+      5,
+      Math.min(180, Number.parseInt(String(body.durationMin), 10) || 15)
+    );
+  }
+  if (body.enableProctoring !== undefined) {
+    data.enableProctoring = Boolean(body.enableProctoring);
+  }
+  if (body.requireWebcam !== undefined) {
+    data.requireWebcam = Boolean(body.requireWebcam);
+  }
+  if (body.maxAttempts !== undefined) {
+    data.maxAttempts = Math.min(
+      5,
+      Math.max(1, Number.parseInt(String(body.maxAttempts), 10) || 2)
+    );
+  }
+
+  const updated = await prisma.assessment.update({
+    where: { id },
+    data,
+    include: {
+      course: { select: { id: true, code: true, title: true } },
+      _count: { select: { questions: true, submissions: true } },
+    },
+  });
+
+  return NextResponse.json({
+    assessment: {
+      ...updated,
+      isExpired: Boolean(
+        !updated.isBaseline && updated.deadline && new Date() > updated.deadline
+      ),
+    },
+  });
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const { user, errorResponse } = await requireApprovedUser(["TRAINER", "ADMIN"]);
+  if (errorResponse || !user) return errorResponse!;
+
+  const { id } = await context.params;
+  const { searchParams } = new URL(request.url);
+  const resetUserId = searchParams.get("resetUserId")?.trim();
+
+  if (resetUserId) {
+    const latest = await prisma.submission.findFirst({
+      where: { assessmentId: id, userId: resetUserId },
+      orderBy: { submittedAt: "desc" },
+    });
+    if (!latest) {
+      return NextResponse.json(
+        { error: "No submission found to reset for this trainee." },
+        { status: 404 }
+      );
+    }
+    await prisma.submission.delete({ where: { id: latest.id } });
+    return NextResponse.json({
+      ok: true,
+      resetUserId,
+      deletedSubmissionId: latest.id,
+    });
+  }
+
+  const existing = await prisma.assessment.findUnique({ where: { id } });
+  if (!existing) {
+    return NextResponse.json(
+      { error: "Assessment not found." },
+      { status: 404 }
+    );
+  }
+  if (existing.isBaseline) {
+    return NextResponse.json(
+      { error: "Baseline diagnostic assessments cannot be deleted." },
+      { status: 400 }
+    );
+  }
+
+  await prisma.assessment.delete({ where: { id } });
+  return NextResponse.json({ ok: true });
 }

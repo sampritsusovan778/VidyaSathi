@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -13,6 +14,7 @@ import {
   Download,
   Eye,
   Lock,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -147,6 +149,7 @@ export function AssessmentPlayerClient({
     scorePct: number | null;
     passed: boolean | null;
     submittedAt: string | null;
+    attemptsUsed?: number;
     proctoringStatus: string | null;
     violationCount: number;
     autoSubmitted: boolean;
@@ -155,6 +158,9 @@ export function AssessmentPlayerClient({
   }>;
 }) {
   const { locale } = useLanguage();
+  const router = useRouter();
+  const [monitoringRows, setMonitoringRows] = useState(monitoring);
+  const [resettingUserId, setResettingUserId] = useState<string | null>(null);
   const isProctored = userRole === "TRAINEE";
   const shouldRunWebcam = isProctored && assessment.requireWebcam;
 
@@ -583,6 +589,36 @@ export function AssessmentPlayerClient({
         <span>{locale === "hi" ? "स्वच्छ" : "CLEAN"}</span>
       </span>
     );
+  };
+
+  const handleResetAttempt = async (traineeId: string, traineeName: string) => {
+    const ok = window.confirm(
+      locale === "hi"
+        ? `क्या आप ${traineeName} का नवीनतम प्रयास रीसेट करना चाहते हैं?`
+        : `Reset latest submission attempt for ${traineeName} so they can retry?`
+    );
+    if (!ok) return;
+    setResettingUserId(traineeId);
+    try {
+      const res = await fetch(
+        `/api/assessments/${assessment.id}?resetUserId=${encodeURIComponent(
+          traineeId
+        )}`,
+        { method: "DELETE" }
+      );
+      if (res.ok) {
+        const refreshed = await fetch(`/api/assessments/${assessment.id}`);
+        if (refreshed.ok) {
+          const data = await refreshed.json();
+          if (Array.isArray(data.monitoring)) {
+            setMonitoringRows(data.monitoring);
+          }
+        }
+        router.refresh();
+      }
+    } finally {
+      setResettingUserId(null);
+    }
   };
 
   const canRetake =
@@ -1254,7 +1290,7 @@ export function AssessmentPlayerClient({
                     "Violations",
                     "Submitted At",
                   ],
-                  monitoring.map((r) => [
+                  monitoringRows.map((r) => [
                     assessment.title,
                     r.name,
                     r.email,
@@ -1296,10 +1332,13 @@ export function AssessmentPlayerClient({
                   <th className="py-3 px-4">
                     {locale === "hi" ? "अखंडता" : "Integrity"}
                   </th>
+                  <th className="py-3 px-4 text-right">
+                    {locale === "hi" ? "कार्रवाई" : "Action"}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {monitoring.map((row) => {
+                {monitoringRows.map((row) => {
                   const isExpanded = expandedRowUserId === row.userId;
                   const logSummary = row.violationLogs
                     .map(
@@ -1342,6 +1381,18 @@ export function AssessmentPlayerClient({
                           {row.scorePct !== null
                             ? `${row.scorePct}% (${row.passed ? "PASS" : "FAIL"})`
                             : "—"}
+                          {row.attemptsUsed && row.attemptsUsed > 0 ? (
+                            <div className="text-[11px] font-normal text-slate-500">
+                              {row.attemptsUsed}{" "}
+                              {row.attemptsUsed === 1
+                                ? locale === "hi"
+                                  ? "प्रयास"
+                                  : "attempt"
+                                : locale === "hi"
+                                ? "प्रयास"
+                                : "attempts"}
+                            </div>
+                          ) : null}
                         </td>
                         <td className="py-3 px-4">
                           <div className="flex flex-wrap items-center gap-2">
@@ -1372,10 +1423,31 @@ export function AssessmentPlayerClient({
                             )}
                           </div>
                         </td>
+                        <td className="py-3 px-4 text-right">
+                          {row.status === "SUBMITTED" ? (
+                            <button
+                              type="button"
+                              disabled={resettingUserId === row.userId}
+                              onClick={() =>
+                                handleResetAttempt(row.userId, row.name)
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer disabled:opacity-50"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>
+                                {locale === "hi"
+                                  ? "प्रयास रीसेट"
+                                  : "Reset Attempt"}
+                              </span>
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
                       </tr>
                       {isExpanded && row.violationLogs.length > 0 && (
                         <tr className="bg-slate-50">
-                          <td colSpan={5} className="px-4 py-3 text-xs">
+                          <td colSpan={6} className="px-4 py-3 text-xs">
                             <div className="font-bold text-slate-700 mb-1.5">
                               {locale === "hi"
                                 ? "प्रॉक्टरिंग घटना लॉग"

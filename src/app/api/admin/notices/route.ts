@@ -10,6 +10,18 @@ const VALID_CATEGORIES = new Set<NoticeCategory>([
   "NEW_CONTENT",
 ]);
 
+function validateNoticeLinkUrl(raw: unknown): {
+  valid: boolean;
+  value: string | null;
+} {
+  const cleaned = raw ? String(raw).trim() : "";
+  if (!cleaned) return { valid: true, value: null };
+  if (cleaned.startsWith("/") || cleaned.startsWith("https://")) {
+    return { valid: true, value: cleaned };
+  }
+  return { valid: false, value: null };
+}
+
 export async function GET() {
   const { errorResponse } = await requireApprovedUser(["ADMIN"]);
   if (errorResponse) return errorResponse;
@@ -40,10 +52,18 @@ export async function POST(request: Request) {
   const badge = String(body.badge ?? category).trim();
   const badgeHi = String(body.badgeHi ?? badge).trim();
   const isPinned = Boolean(body.isPinned);
+  const linkCheck = validateNoticeLinkUrl(body.linkUrl);
 
   if (!title || !summary) {
     return NextResponse.json(
       { error: "Title and summary are required." },
+      { status: 400 }
+    );
+  }
+
+  if (!linkCheck.valid) {
+    return NextResponse.json(
+      { error: "Notice link URL must start with / or https://." },
       { status: 400 }
     );
   }
@@ -57,6 +77,7 @@ export async function POST(request: Request) {
       summaryHi: summaryHi || summary,
       badge: badge || category,
       badgeHi: badgeHi || badge || category,
+      linkUrl: linkCheck.value,
       isPinned,
     },
   });

@@ -31,6 +31,7 @@ export interface NoticeItem {
   summaryHi: string;
   badge: string;
   badgeHi: string;
+  linkUrl?: string | null;
   isPinned: boolean;
   publishedAt: string;
 }
@@ -290,11 +291,31 @@ export function HomepageClient({
                   {locale === "hi" ? notice.summaryHi : notice.summary}
                 </p>
               </div>
-              <div className="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-400">
-                {new Date(notice.publishedAt).toLocaleDateString(
-                  locale === "hi" ? "hi-IN" : "en-IN",
-                  { day: "2-digit", month: "short", year: "numeric" }
-                )}
+              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs text-slate-400">
+                <span>
+                  {new Date(notice.publishedAt).toLocaleDateString(
+                    locale === "hi" ? "hi-IN" : "en-IN",
+                    { day: "2-digit", month: "short", year: "numeric" }
+                  )}
+                </span>
+                {notice.linkUrl &&
+                  (notice.linkUrl.startsWith("/") ? (
+                    <Link
+                      href={notice.linkUrl}
+                      className="font-semibold text-[#ea580c] hover:underline"
+                    >
+                      {locale === "hi" ? "लिंक खोलें →" : "Open Link →"}
+                    </Link>
+                  ) : (
+                    <a
+                      href={notice.linkUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-semibold text-[#ea580c] hover:underline"
+                    >
+                      {locale === "hi" ? "लिंक खोलें →" : "Open Link →"}
+                    </a>
+                  ))}
               </div>
             </article>
           ))}

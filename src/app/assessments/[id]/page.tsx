@@ -1,19 +1,8 @@
 import { redirect, notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { aggregateMonitoringRows, parseViolationLogs } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { AssessmentPlayerClient } from "@/components/AssessmentPlayerClient";
-
-function parseViolationLogs(
-  raw: string | null | undefined
-): Array<{ timestamp: string; type: string; message: string }> {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
 
 export const dynamic = "force-dynamic";
 
@@ -64,23 +53,7 @@ export default async function AssessmentPage({
   } | null = null;
   let attemptsUsed = 0;
   let hasPassed = false;
-  let monitoring: Array<{
-    userId: string;
-    name: string;
-    nameHi: string | null;
-    email: string;
-    department: string;
-    cadre: string;
-    status: string;
-    scorePct: number | null;
-    passed: boolean | null;
-    submittedAt: string | null;
-    proctoringStatus: string | null;
-    violationCount: number;
-    autoSubmitted: boolean;
-    webcamActive: boolean;
-    violationLogs: Array<{ timestamp: string; type: string; message: string }>;
-  }> = [];
+  let monitoring: ReturnType<typeof aggregateMonitoringRows> = [];
 
   if (user.role === "TRAINEE") {
     const traineeSubs = await prisma.submission.findMany({
@@ -108,6 +81,15 @@ export default async function AssessmentPage({
     const [trainees, submissions] = await Promise.all([
       prisma.user.findMany({
         where: { role: "TRAINEE", approvalStatus: "APPROVED" },
+        select: {
+          id: true,
+          name: true,
+          nameHi: true,
+          email: true,
+          department: true,
+          cadre: true,
+          employeeCode: true,
+        },
         orderBy: { name: "asc" },
       }),
       prisma.submission.findMany({
@@ -116,31 +98,7 @@ export default async function AssessmentPage({
       }),
     ]);
 
-    const subMap = new Map<string, (typeof submissions)[number]>();
-    for (const s of submissions) {
-      if (!subMap.has(s.userId)) subMap.set(s.userId, s);
-    }
-
-    monitoring = trainees.map((t) => {
-      const s = subMap.get(t.id);
-      return {
-        userId: t.id,
-        name: t.name,
-        nameHi: t.nameHi,
-        email: t.email,
-        department: t.department,
-        cadre: t.cadre,
-        status: s ? "SUBMITTED" : isExpired ? "MISSED_DEADLINE" : "PENDING",
-        scorePct: s?.scorePct ?? null,
-        passed: s?.passed ?? null,
-        submittedAt: s?.submittedAt.toISOString() ?? null,
-        proctoringStatus: s?.proctoringStatus ?? null,
-        violationCount: s?.violationCount ?? 0,
-        autoSubmitted: s?.autoSubmitted ?? false,
-        webcamActive: s?.webcamActive ?? false,
-        violationLogs: s ? parseViolationLogs(s.violationLogsJson) : [],
-      };
-    });
+    monitoring = aggregateMonitoringRows(trainees, submissions, isExpired);
   }
 
   const revealAnswers =

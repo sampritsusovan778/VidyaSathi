@@ -1,4 +1,5 @@
 import { prisma } from "./prisma";
+import { parseViolationLogs } from "./format";
 
 export async function getAdminAnalytics() {
   const [
@@ -36,11 +37,12 @@ export async function getAdminAnalytics() {
     }),
     prisma.submission.findMany({
       include: {
-        user: { select: { id: true, department: true } },
+        user: { select: { id: true, name: true, nameHi: true, department: true } },
         assessment: {
           select: {
             id: true,
             title: true,
+            titleHi: true,
             subject: true,
             isBaseline: true,
             courseId: true,
@@ -243,6 +245,39 @@ export async function getAdminAnalytics() {
     };
   });
 
+  const autoSubmittedCount = submissions.filter(
+    (s) => s.autoSubmitted || s.proctoringStatus === "AUTO_SUBMITTED"
+  ).length;
+  const flaggedCount = submissions.filter(
+    (s) =>
+      !s.autoSubmitted &&
+      s.proctoringStatus !== "AUTO_SUBMITTED" &&
+      (s.proctoringStatus === "FLAGGED" || s.violationCount > 0)
+  ).length;
+  const cleanCount = submissions.length - autoSubmittedCount - flaggedCount;
+  const webcamVerifiedCount = submissions.filter((s) => s.webcamActive).length;
+
+  const recentIncidents = submissions
+    .filter(
+      (s) =>
+        s.proctoringStatus !== "CLEAN" || s.autoSubmitted || s.violationCount > 0
+    )
+    .slice(0, 10)
+    .map((s) => ({
+      id: s.id,
+      traineeName: s.user.name,
+      traineeNameHi: s.user.nameHi,
+      department: s.user.department,
+      assessmentId: s.assessment.id,
+      assessmentTitle: s.assessment.title,
+      assessmentTitleHi: s.assessment.titleHi,
+      scorePct: s.scorePct,
+      proctoringStatus: s.proctoringStatus,
+      violationCount: s.violationCount,
+      submittedAt: s.submittedAt.toISOString(),
+      violationLogs: parseViolationLogs(s.violationLogsJson),
+    }));
+
   return {
     kpis: {
       totalUsers: users.length,
@@ -256,6 +291,14 @@ export async function getAdminAnalytics() {
       totalSubmissions: submissions.length,
       assessmentPassRatePct,
       avgAssessmentScorePct,
+    },
+    proctoringSummary: {
+      totalProctoredSubmissions: submissions.length,
+      cleanCount,
+      flaggedCount,
+      autoSubmittedCount,
+      webcamVerifiedCount,
+      recentIncidents,
     },
     courseStats,
     enrollmentStatusData,

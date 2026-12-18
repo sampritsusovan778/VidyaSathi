@@ -61,6 +61,7 @@ export interface TrainerMatchResult {
   rating: number;
   expertiseTags: string[];
   authoredCoursesCount: number;
+  hasDirectSubjectMatch: boolean;
   totalScore: number;
   breakdown: {
     tagScore: number;
@@ -143,10 +144,15 @@ export async function rankTrainersForTopic(params: {
 
     const expScore = Math.min(20, Math.round((experienceYears / 15) * 20));
     const ratingScore = Math.min(20, Math.round((rating / 5) * 20));
-    const totalScore = Math.min(
+    const hasDirectSubjectMatch = matchedTags.length > 0;
+    const rawTotal = Math.min(
       100,
       tagScore + qualScore + expScore + ratingScore
     );
+    const totalScore =
+      queryTokens.size > 0 && !hasDirectSubjectMatch
+        ? Math.min(45, rawTotal)
+        : rawTotal;
 
     const whyMatchedEn =
       matchedTags.length > 0
@@ -170,6 +176,7 @@ export async function rankTrainersForTopic(params: {
       rating,
       expertiseTags: rawTags,
       authoredCoursesCount: t._count.coursesAuthored,
+      hasDirectSubjectMatch,
       totalScore,
       breakdown: {
         tagScore,

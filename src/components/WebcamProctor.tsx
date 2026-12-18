@@ -25,7 +25,9 @@ export interface WebcamProctorProps {
   onWebcamActiveChange?: (isActive: boolean) => void;
 }
 
+const MEDIAPIPE_VERSION = "1.4.0";
 const LOCAL_WASM_URL = "/mediapipe/wasm";
+const CDN_WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
 const LOCAL_MODEL_URL = "/mediapipe/models/blaze_face_short_range.tflite";
 const FALLBACK_MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite";
@@ -84,46 +86,59 @@ async function initSharedFaceDetector(
   forceCpu = false
 ): Promise<DetectorHolder> {
   const vision = await import("@mediapipe/tasks-vision");
-  const filesetResolver = await vision.FilesetResolver.forVisionTasks(
-    LOCAL_WASM_URL
-  );
-
+  const wasmCandidates = [LOCAL_WASM_URL, CDN_WASM_URL];
   const modelCandidates = [LOCAL_MODEL_URL, FALLBACK_MODEL_URL];
   let lastError: unknown = null;
 
-  for (const modelUrl of modelCandidates) {
-    if (!forceCpu) {
+  for (const wasmUrl of wasmCandidates) {
+    let filesetResolver: Awaited<
+      ReturnType<typeof import("@mediapipe/tasks-vision").FilesetResolver.forVisionTasks>
+    >;
+    try {
+      filesetResolver = await vision.FilesetResolver.forVisionTasks(wasmUrl);
+    } catch (wasmErr) {
+      console.error(
+        `[WebcamProctor] WASM fileset failed for ${wasmUrl}, trying fallback:`,
+        wasmErr
+      );
+      lastError = wasmErr;
+      continue;
+    }
+
+    for (const modelUrl of modelCandidates) {
+      if (!forceCpu) {
+        try {
+          const gpuDetector = await createDetectorWithDelegate(
+            vision,
+            filesetResolver,
+            modelUrl,
+            "GPU"
+          );
+          return { detector: gpuDetector, delegate: "GPU" };
+        } catch (gpuErr) {
+          console.error(
+            "[WebcamProctor] GPU delegate unavailable, falling back to CPU:",
+            gpuErr
+          );
+          lastError = gpuErr;
+        }
+      }
+
       try {
-        const gpuDetector = await createDetectorWithDelegate(
+        const cpuDetector = await createDetectorWithDelegate(
           vision,
           filesetResolver,
           modelUrl,
-          "GPU"
+          "CPU"
         );
-        return { detector: gpuDetector, delegate: "GPU" };
-      } catch (gpuErr) {
+        return { detector: cpuDetector, delegate: "CPU" };
+      } catch (cpuErr) {
         console.error(
-          "[WebcamProctor] GPU delegate unavailable, falling back to CPU:",
-          gpuErr
+          `[WebcamProctor] CPU delegate failed for model ${modelUrl} (${wasmUrl}):`,
+          cpuErr
         );
-        lastError = gpuErr;
+        lastError = cpuErr;
       }
-    }
-
-    try {
-      const cpuDetector = await createDetectorWithDelegate(
-        vision,
-        filesetResolver,
-        modelUrl,
-        "CPU"
-      );
-      return { detector: cpuDetector, delegate: "CPU" };
-    } catch (cpuErr) {
-      console.error(
-        `[WebcamProctor] CPU delegate failed for model ${modelUrl}:`,
-        cpuErr
-      );
-      lastError = cpuErr;
     }
   }
 

@@ -179,7 +179,7 @@ export function VerifyCertificateClient({
             <span>
               {locale === "hi"
                 ? `संकाय: ${certificate.trainerName} • पृथ्वी विज्ञान मंत्रालय / IMD डेटाबेस से सत्यापित`
-                : `Issued under Faculty ${certificate.trainerName} • Confirmed in local MoES/IMD SQLite registry.`}
+                : `Issued under Faculty ${certificate.trainerName} • Confirmed in MoES/IMD Capacity Connect registry.`}
             </span>
           </div>
         </div>
