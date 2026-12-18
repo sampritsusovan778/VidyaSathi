@@ -19,3 +19,18 @@ body {
   height: 4px;
   background: linear-gradient(90deg, #ff9933 0%, #ff9933 33.33%, #ffffff 33.33%, #ffffff 66.66%, #138808 66.66%, #138808 100%);
 }
+
+/* Hide proctored exam questions when attempting to print or export PDF */
+.proctored-print-blocked-notice {
+  display: none;
+}
+
+@media print {
+  .proctored-exam-protected {
+    display: none !important;
+  }
+
+  .proctored-print-blocked-notice {
+    display: block !important;
+  }
+}
