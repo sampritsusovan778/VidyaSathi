@@ -37,6 +37,7 @@ import {
 } from "recharts";
 import { useLanguage } from "./LanguageProvider";
 import { downloadCsvFile } from "@/lib/csv";
+import { formatEnumLabel } from "@/lib/format";
 import type { TrainerMatchResult } from "@/lib/competency-mapping";
 
 type AdminTab = "ANALYTICS" | "USERS" | "MAPPING" | "CMS";
@@ -1193,10 +1194,18 @@ export function AdminDashboardClient({
                   }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
                 >
-                  <option value="ANNOUNCEMENT">ANNOUNCEMENT</option>
-                  <option value="NOTIFICATION">NOTIFICATION</option>
-                  <option value="ACHIEVEMENT">ACHIEVEMENT</option>
-                  <option value="NEW_CONTENT">NEW_CONTENT</option>
+                  <option value="ANNOUNCEMENT">
+                    {formatEnumLabel("ANNOUNCEMENT", locale)}
+                  </option>
+                  <option value="NOTIFICATION">
+                    {formatEnumLabel("NOTIFICATION", locale)}
+                  </option>
+                  <option value="ACHIEVEMENT">
+                    {formatEnumLabel("ACHIEVEMENT", locale)}
+                  </option>
+                  <option value="NEW_CONTENT">
+                    {formatEnumLabel("NEW_CONTENT", locale)}
+                  </option>
                 </select>
               </div>
               <div>
@@ -1323,7 +1332,7 @@ export function AdminDashboardClient({
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 mb-1">
                       <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0c2d57] text-[11px] font-bold">
-                        {n.category}
+                        {formatEnumLabel(n.category, locale)}
                       </span>
                       {n.isPinned && (
                         <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#ea580c]">

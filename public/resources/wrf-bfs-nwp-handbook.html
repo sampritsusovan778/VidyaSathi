@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>WRF-ARW & Bharat Forecast System Configuration Handbook — MoES / IMD</title>
+<style>
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: #f8fafc; color: #0f172a; line-height: 1.6; }
+  header { background: #0c2d57; color: #fff; padding: 20px 28px; border-bottom: 4px solid #ea580c; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; font-size: 13px; color: #cbd5e1; }
+  main { max-width: 880px; margin: 24px auto; padding: 0 20px 40px; }
+  section { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px 24px; margin-bottom: 18px; }
+  h2 { color: #0c2d57; font-size: 16px; margin-top: 0; border-bottom: 1px solid #f1f5f9; padding-bottom: 8px; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 8px; overflow-x: auto; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; }
+  th { background: #f1f5f9; color: #0c2d57; }
+</style>
+</head>
+<body>
+<header>
+  <h1>WRF-ARW &amp; Bharat Forecast System (BFS) Configuration Handbook</h1>
+  <p>IMD Numerical Weather Prediction Division • Reference Study Kit (IMD-201)</p>
+</header>
+<main>
+  <section>
+    <h2>1. Bharat Forecast System (BFS 6 km) Grid Architecture</h2>
+    <p>IMD's Bharat Forecast System operates on a high-resolution 6 km Triangular Cubic-Octahedral (TCo1534) global grid, resolving steep orographic rainfall along the Western Ghats, Himalayan foothills, and Northeast India without lateral boundary artifacts.</p>
+  </section>
+  <section>
+    <h2>2. Recommended Monsoon Convection &amp; Microphysics Namelist</h2>
+<pre>&amp;physics
+ mp_physics          = 8, 8,    ! Thompson aerosol-aware microphysics
+ cu_physics          = 1, 0,    ! Kain-Fritsch outer domain, explicit inner (&lt;4 km)
+ ra_lw_physics       = 4, 4,    ! RRTMG longwave
+ ra_sw_physics       = 4, 4,    ! RRTMG shortwave
+ bl_pbl_physics      = 1, 1,    ! YSU Planetary Boundary Layer
+ sf_surface_physics  = 2, 2,    ! Unified Noah Land Surface Model
+/&amp;</pre>
+  </section>
+  <section>
+    <h2>3. Verification Skill Scores for Heavy Rainfall (&gt;64.5 mm/day)</h2>
+    <table>
+      <thead><tr><th>Metric</th><th>Formula</th><th>Operational Interpretation</th></tr></thead>
+      <tbody>
+        <tr><td>POD (Hit Rate)</td><td>H / (H + M)</td><td>Fraction of observed heavy rain events successfully forecast</td></tr>
+        <tr><td>FAR (False Alarm)</td><td>F / (H + F)</td><td>Fraction of forecast events that did not verify</td></tr>
+        <tr><td>CSI (Threat Score)</td><td>H / (H + F + M)</td><td>Overall skill accounting for hits, false alarms, and misses</td></tr>
+        <tr><td>ETS (Equitable)</td><td>(H &minus; H<sub>rand</sub>) / (H + F + M &minus; H<sub>rand</sub>)</td><td>Skill above random climatological chance</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+</body>
+</html>

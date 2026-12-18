@@ -22,6 +22,7 @@ import {
 import { useLanguage } from "./LanguageProvider";
 import { WebcamProctor } from "./WebcamProctor";
 import { downloadCsvFile } from "@/lib/csv";
+import { formatEnumLabel } from "@/lib/format";
 import type { CompetencyStatus, RecommendedCourse } from "@/lib/competency";
 
 export interface ViolationLogEntry {
@@ -154,10 +155,8 @@ export function AssessmentPlayerClient({
   }>;
 }) {
   const { locale } = useLanguage();
-  const isProctored =
-    userRole === "TRAINEE" &&
-    !assessment.isBaseline &&
-    assessment.enableProctoring;
+  const isProctored = userRole === "TRAINEE";
+  const shouldRunWebcam = isProctored && assessment.requireWebcam;
 
   const [attemptsUsed, setAttemptsUsed] = useState(assessment.attemptsUsed);
   const [answers, setAnswers] = useState<Record<string, number>>(
@@ -192,12 +191,16 @@ export function AssessmentPlayerClient({
 
   const answersRef = useRef(answers);
   answersRef.current = answers;
+  const localeRef = useRef(locale);
+  localeRef.current = locale;
   const autoSubmittedRef = useRef(false);
   const submittingRef = useRef(false);
-  const violationCountRef = useRef(0);
+  const examActiveRef = useRef(false);
+  const examStartedAtRef = useRef(0);
+  const strikesRef = useRef(0);
   const violationLogsRef = useRef<ViolationLogEntry[]>([]);
   const webcamActiveRef = useRef(false);
-  const lastBrowserStrikeAtRef = useRef(0);
+  const lastStrikeAtRef = useRef(0);
   const wasFullscreenRef = useRef(false);
   const isEndingExamRef = useRef(false);
 
@@ -229,6 +232,7 @@ export function AssessmentPlayerClient({
     ) => {
       if (submittingRef.current) return;
       submittingRef.current = true;
+      examActiveRef.current = false;
       isEndingExamRef.current = true;
       setError(null);
       setSubmitting(true);
@@ -243,7 +247,7 @@ export function AssessmentPlayerClient({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             answers: answersPayload,
-            violationCount: violationCountRef.current,
+            violationCount: strikesRef.current,
             violationLogs: violationLogsRef.current,
             autoSubmitted: isViolationAutoSubmit,
             webcamActive: webcamActiveRef.current,
@@ -267,12 +271,12 @@ export function AssessmentPlayerClient({
           passed: data.submission.passed,
           answers: answersPayload,
           submittedAt: data.submission.submittedAt,
-          violationCount: data.submission.violationCount ?? violationCountRef.current,
+          violationCount: data.submission.violationCount ?? strikesRef.current,
           proctoringStatus:
             data.submission.proctoringStatus ??
             (isViolationAutoSubmit
               ? "AUTO_SUBMITTED"
-              : violationCountRef.current > 0
+              : strikesRef.current > 0
               ? "FLAGGED"
               : "CLEAN"),
           autoSubmitted: Boolean(
@@ -328,20 +332,32 @@ export function AssessmentPlayerClient({
     [assessment.id, assessment.isBaseline]
   );
 
+  const submitAssessmentRef = useRef(submitAssessment);
+  submitAssessmentRef.current = submitAssessment;
+
   const registerStrike = useCallback(
     (type: string, message: string, isBrowserStrike = false) => {
-      if (autoSubmittedRef.current || submittingRef.current) return;
+      if (
+        !examActiveRef.current ||
+        autoSubmittedRef.current ||
+        submittingRef.current
+      ) {
+        return;
+      }
 
       if (isBrowserStrike) {
         const now = Date.now();
-        if (now - lastBrowserStrikeAtRef.current < 1500) {
+        if (type === "WINDOW_BLUR" && now - examStartedAtRef.current < 1200) {
           return;
         }
-        lastBrowserStrikeAtRef.current = now;
+        if (now - lastStrikeAtRef.current < 1500) {
+          return;
+        }
+        lastStrikeAtRef.current = now;
       }
 
-      const nextCount = violationCountRef.current + 1;
-      violationCountRef.current = nextCount;
+      const nextCount = strikesRef.current + 1;
+      strikesRef.current = nextCount;
       const entry: ViolationLogEntry = {
         timestamp: new Date().toISOString(),
         type,
@@ -351,18 +367,22 @@ export function AssessmentPlayerClient({
 
       setViolationCount(nextCount);
       setWarningBanner(
-        locale === "hi"
+        localeRef.current === "hi"
           ? `अखंडता चेतावनी ${nextCount} / ${MAX_STRIKES}: ${message}`
           : `Integrity Strike ${nextCount} / ${MAX_STRIKES}: ${message}`
       );
 
       if (nextCount >= MAX_STRIKES) {
         autoSubmittedRef.current = true;
-        void submitAssessment(answersRef.current, true);
+        examActiveRef.current = false;
+        void submitAssessmentRef.current(answersRef.current, true);
       }
     },
-    [locale, submitAssessment]
+    []
   );
+
+  const registerStrikeRef = useRef(registerStrike);
+  registerStrikeRef.current = registerStrike;
 
   const logProctorInfo = useCallback((type: string, message: string) => {
     const entry: ViolationLogEntry = {
@@ -393,10 +413,11 @@ export function AssessmentPlayerClient({
     return () => clearInterval(interval);
   }, [canAttempt, submitAssessment]);
 
-  // Browser Lock listeners during active proctored exam
+  // Browser Lock listeners during active proctored exam (uses refs to avoid stale closures)
   useEffect(() => {
     if (!proctoringLive) return;
 
+    examActiveRef.current = true;
     wasFullscreenRef.current = Boolean(document.fullscreenElement);
 
     const preventAction = (e: Event) => {
@@ -417,7 +438,7 @@ export function AssessmentPlayerClient({
     const handleVisibilityChange = () => {
       if (isEndingExamRef.current) return;
       if (document.hidden) {
-        registerStrike(
+        registerStrikeRef.current(
           "TAB_SWITCH",
           "Switched browser tab or minimized window during exam.",
           true
@@ -427,7 +448,7 @@ export function AssessmentPlayerClient({
 
     const handleWindowBlur = () => {
       if (isEndingExamRef.current) return;
-      registerStrike(
+      registerStrikeRef.current(
         "WINDOW_BLUR",
         "Exam window lost focus during active attempt.",
         true
@@ -442,7 +463,7 @@ export function AssessmentPlayerClient({
       }
       if (wasFullscreenRef.current && !isEndingExamRef.current) {
         wasFullscreenRef.current = false;
-        registerStrike(
+        registerStrikeRef.current(
           "FULLSCREEN_EXIT",
           "Exited fullscreen mode before completing the exam.",
           true
@@ -469,11 +490,12 @@ export function AssessmentPlayerClient({
       window.removeEventListener("blur", handleWindowBlur);
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
     };
-  }, [proctoringLive, registerStrike]);
+  }, [proctoringLive]);
 
-  // Ensure fullscreen is exited if component unmounts mid-attempt
+  // Ensure fullscreen is exited and active flag cleared if component unmounts
   useEffect(() => {
     return () => {
+      examActiveRef.current = false;
       isEndingExamRef.current = true;
       if (typeof document !== "undefined" && document.fullscreenElement) {
         document.exitFullscreen().catch(() => {});
@@ -484,10 +506,12 @@ export function AssessmentPlayerClient({
   const handleStartProctoredExam = () => {
     isEndingExamRef.current = false;
     autoSubmittedRef.current = false;
-    violationCountRef.current = 0;
+    examActiveRef.current = true;
+    examStartedAtRef.current = Date.now();
+    strikesRef.current = 0;
     violationLogsRef.current = [];
     webcamActiveRef.current = false;
-    lastBrowserStrikeAtRef.current = 0;
+    lastStrikeAtRef.current = 0;
     setViolationCount(0);
     setWarningBanner(null);
     setAnswers({});
@@ -806,8 +830,11 @@ export function AssessmentPlayerClient({
                 setIssuedCertCode(null);
                 setViolationCount(0);
                 setWarningBanner(null);
-                violationCountRef.current = 0;
+                examActiveRef.current = false;
+                isEndingExamRef.current = false;
+                strikesRef.current = 0;
                 violationLogsRef.current = [];
+                lastStrikeAtRef.current = 0;
                 autoSubmittedRef.current = false;
                 setQuestions(
                   withDefaultOptionOrder(
@@ -896,7 +923,7 @@ export function AssessmentPlayerClient({
                     : "4. On-Device MediaPipe Face Check"}
                 </div>
                 <p className="text-slate-600">
-                  {assessment.requireWebcam
+                  {shouldRunWebcam
                     ? locale === "hi"
                       ? "ऑन-डिवाइस Edge ML जांचता है कि कैमरे में केवल आपका चेहरा दिखाई दे। कोई भी वीडियो फ्रेम अपलोड नहीं होता।"
                       : "On-device Edge ML verifies 1 face in view. Zero video frames are ever uploaded to any server."
@@ -997,7 +1024,7 @@ export function AssessmentPlayerClient({
                         : "bg-amber-100 text-amber-800"
                     }`}
                   >
-                    {c.status}
+                    {formatEnumLabel(c.status, locale)}
                   </span>
                 </div>
               </div>
@@ -1183,11 +1210,13 @@ export function AssessmentPlayerClient({
       )}
 
       {/* On-Device Edge ML Webcam Proctor (active only during live proctored exam with requireWebcam) */}
-      {isProctored && assessment.requireWebcam && (
+      {shouldRunWebcam && (
         <WebcamProctor
           active={proctoringLive}
           locale={locale}
-          onViolation={(type, message) => registerStrike(type, message, false)}
+          onViolation={(type, message) =>
+            registerStrikeRef.current(type, message, false)
+          }
           onInfo={logProctorInfo}
           onWebcamActiveChange={(activeState) => {
             webcamActiveRef.current = activeState;
@@ -1306,7 +1335,7 @@ export function AssessmentPlayerClient({
                                 : "bg-amber-50 text-amber-800"
                             }`}
                           >
-                            {row.status}
+                            {formatEnumLabel(row.status, locale)}
                           </span>
                         </td>
                         <td className="py-3 px-4 font-semibold text-slate-900">

@@ -1,0 +1,44 @@
+%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
+4 0 obj << /Length 881 >> stream
+BT
+/F1 15 Tf
+50 760 Td
+(IMD Standard Operating Procedure: 3-Hour Nowcast & Squall Warnings \(2026\)) Tj
+/F1 10 Tf
+0 -24 Td
+(Ministry of Earth Sciences | India Meteorological Department - VidyaSathi LMS) Tj
+0 -20 Td
+(1. Color-Coded Impact Alert Levels:) Tj
+0 -16 Td
+(   - GREEN \(No Warning\): Fair / light rain \(<15 mm/hr, winds <30 kmph\)) Tj
+0 -16 Td
+(   - YELLOW \(Watch / Be Updated\): Light-moderate thunder, gusts 30-40 kmph) Tj
+0 -16 Td
+(   - ORANGE \(Alert / Be Prepared\): Moderate-severe storm, gusts 41-61 kmph, hail) Tj
+0 -16 Td
+(   - RED \(Warning / Take Action\): Severe squall \(>62 kmph\), lightning, intense rain) Tj
+0 -16 Td
+(2. Verification & Escalation Protocol:) Tj
+0 -16 Td
+(   - Cross-check DWR 10-min volume scans with INSAT-3DR IR cloud tops.) Tj
+0 -16 Td
+(   - Disseminate district-level bulletins via Mausam / Damini / State SDMA feeds.) Tj
+0 -16 Td
+ET
+endstream endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000001172 00000 n 
+trailer << /Size 6 /Root 1 0 R >>
+startxref
+1242
+%%EOF

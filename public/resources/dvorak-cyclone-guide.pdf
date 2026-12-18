@@ -1,0 +1,40 @@
+%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj
+4 0 obj << /Length 671 >> stream
+BT
+/F1 15 Tf
+50 760 Td
+(IMD Tropical Cyclone Dvorak Intensity Reference Guide \(IMD-102\)) Tj
+/F1 10 Tf
+0 -24 Td
+(Ministry of Earth Sciences | India Meteorological Department - VidyaSathi LMS) Tj
+0 -20 Td
+(1. North Indian Ocean Dvorak Calibration:) Tj
+0 -16 Td
+(   - Winds standardized to 3-minute mean sustained surface winds \(knots\).) Tj
+0 -16 Td
+(   - CI 2.5 -> 35 kt \(CS\); CI 3.5 -> 55 kt \(SCS\); CI 4.5 -> 77 kt \(VSCS\).) Tj
+0 -16 Td
+(2. Rapid Intensification Indicators:) Tj
+0 -16 Td
+(   - Deep convective ring wrapping >= 0.8 around circulation center.) Tj
+0 -16 Td
+(   - Vertical wind shear < 10 kt over warm SST \(>28 C\) in Bay of Bengal.) Tj
+0 -16 Td
+ET
+endstream endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000962 00000 n 
+trailer << /Size 6 /Root 1 0 R >>
+startxref
+1032
+%%EOF

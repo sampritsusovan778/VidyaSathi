@@ -56,22 +56,37 @@ export async function maybeIssueCourseCertificate(
     bestPassingScore = passingSubs[0].scorePct;
   }
 
-  const suffix = crypto.randomBytes(2).toString("hex").toUpperCase();
+  const suffix = crypto.randomBytes(3).toString("hex").toUpperCase();
   const certificateCode = `IMD-CERT-2026-${suffix}`;
   const qrPayload = `/verify/${certificateCode}`;
 
-  const certificate = await prisma.certificate.create({
-    data: {
-      certificateCode,
-      qrPayload,
-      scorePct: bestPassingScore,
-      userId,
-      courseId,
-    },
-    include: {
-      course: { select: { code: true, title: true, titleHi: true } },
-    },
-  });
+  let certificate;
+  try {
+    certificate = await prisma.certificate.create({
+      data: {
+        certificateCode,
+        qrPayload,
+        scorePct: bestPassingScore,
+        userId,
+        courseId,
+      },
+      include: {
+        course: { select: { code: true, title: true, titleHi: true } },
+      },
+    });
+  } catch {
+    // Handle concurrent certificate creation gracefully
+    const raced = await prisma.certificate.findUnique({
+      where: { userId_courseId: { userId, courseId } },
+      include: {
+        course: { select: { code: true, title: true, titleHi: true } },
+      },
+    });
+    if (raced) {
+      return { issued: false, eligible: true, certificate: raced };
+    }
+    throw new Error("Unable to persist course certificate.");
+  }
 
   // Also record into TraineeProfile.certificates summary list
   const profile = await prisma.traineeProfile.findUnique({

@@ -77,8 +77,24 @@ export async function POST(request: Request) {
     );
   } catch (err) {
     console.error("Upload error:", err);
+    const code =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code?: unknown }).code ?? "")
+        : "";
+    if (code === "EROFS" || code === "EACCES" || code === "EPERM") {
+      return NextResponse.json(
+        {
+          error:
+            "Server storage is read-only in this deployment. Please paste an open-source, Google Drive, or YouTube URL in the URL box instead.",
+        },
+        { status: 400 }
+      );
+    }
     return NextResponse.json(
-      { error: "Failed to upload file." },
+      {
+        error:
+          "Failed to upload file locally. You can paste a direct https://, Google Drive, or YouTube URL instead.",
+      },
       { status: 500 }
     );
   }

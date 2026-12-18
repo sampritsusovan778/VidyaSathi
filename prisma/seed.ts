@@ -305,7 +305,7 @@ async function main() {
             title: "DWR Architecture: S-Band, C-Band & Dual-Polarization Basics",
             titleHi: "DWR संरचना: S-बैंड, C-बैंड और दोहरे ध्रुवीकरण के मूल सिद्धांत",
             contentType: "VIDEO",
-            contentUrl: "https://www.youtube.com/embed/dQw4w9WgXcQ",
+            contentUrl: "https://www.youtube.com/watch?v=Lr4q8dIrfk0",
             body: "Understand IMD's coastal S-band cyclone radars versus inland C-band/X-band systems, PRF trade-offs, and ZDR/KDP dual-pol hydrometeor classification.",
             bodyHi:
               "आईएमडी के तटीय S-बैंड चक्रवात रडार बनाम अंतर्देशीय C-बैंड/X-बैंड सिस्टम, PRF सीमाएं और दोहरे ध्रुवीकरण वर्गीकरण को समझें।",
@@ -316,7 +316,7 @@ async function main() {
             title: "Identifying Bow Echoes, Microbursts & Hail Signatures",
             titleHi: "बो इको, माइक्रोबर्स्ट और ओलावृष्टि संकेतों की पहचान",
             contentType: "PPT",
-            contentUrl: "/library/dwr-severe-storm-signatures.pdf",
+            contentUrl: "/resources/dwr-severe-storm-signatures.pdf",
             body: "Step-by-step SOP for spotting 55+ dBZ hail cores, velocity couplets, and gust fronts ahead of Nor'wester (Kalbaishakhi) squalls.",
             bodyHi:
               "कालबैसाखी तूफानों से पहले 55+ dBZ ओलावृष्टि कोर, वेग युग्म और झोंकों के अग्रभाग की पहचान के लिए मानक संचालन प्रक्रिया।",
@@ -327,7 +327,7 @@ async function main() {
             title: "Issuing District-Level 3-Hour Nowcast Alerts",
             titleHi: "जिला-स्तरीय 3-घंटे का नाउकास्ट अलर्ट जारी करना",
             contentType: "PDF",
-            contentUrl: "/library/imd-nowcast-sop-2026.pdf",
+            contentUrl: "/resources/imd-nowcast-sop-2026.pdf",
             body: "Standardizing color-coded Nowcast bulletins (Green/Yellow/Orange/Red) and verifying lead-time accuracy against AWS station gusts.",
             bodyHi:
               "रंग-कोडित नाउकास्ट बुलेटिन (हरा/पीला/नारंगी/लाल) का मानकीकरण और AWS डेटा से सत्यापन।",
@@ -371,7 +371,7 @@ async function main() {
             title: "Dvorak Intensity Estimation & Rapid Intensification Cues",
             titleHi: "ड्वोरक तीव्रता आकलन और तीव्र चक्रवात विकास के संकेत",
             contentType: "PPT",
-            contentUrl: "/library/dvorak-cyclone-guide.pdf",
+            contentUrl: "/resources/dvorak-cyclone-deck.html",
             body: "Applying T-number / CI-number rules on INSAT-3D IR imagery and recognizing eyewall replacement cycles prior to landfall.",
             bodyHi:
               "INSAT-3D IR चित्रों पर T-नंबर / CI-नंबर नियमों का अनुप्रयोग और लैंडफॉल से पहले आईवॉल चक्रों की पहचान।",
@@ -382,6 +382,7 @@ async function main() {
             title: "Storm Surge & Impact-Based Coastal Bulletins",
             titleHi: "तूफानी लहर एवं प्रभाव-आधारित तटीय चेतावनी बुलेटिन",
             contentType: "PDF",
+            contentUrl: "/resources/dvorak-cyclone-guide.pdf",
             body: "Coupling maximum sustained wind radii with bathymetry for astronomical tide + storm surge inundation advisories to NDMA & state SDRFs.",
             bodyHi:
               "NDMA और राज्य SDRF के लिए ज्वार + तूफानी लहर जलप्लावन सलाह तैयार करने की प्रक्रिया।",
@@ -435,6 +436,7 @@ async function main() {
             title: "Forecast Verification: ETS, CSI, RMSE & Bias Diagnostics",
             titleHi: "पूर्वानुमान सत्यापन: ETS, CSI, RMSE और पूर्वाग्रह निदान",
             contentType: "PDF",
+            contentUrl: "/resources/wrf-bfs-nwp-handbook.html",
             body: "Evaluating heavy rainfall (>64.5 mm/day) skill scores using gridded IMD rain-gauge observations.",
             bodyHi:
               "ग्रिडेड IMD वर्षा-मापी अवलोकनों का उपयोग करके भारी वर्षा (>64.5 मिमी/दिन) के कौशल स्कोर का मूल्यांकन।",
@@ -478,6 +480,7 @@ async function main() {
             title: "Drafting Block-Level Advisories for Kharif & Rabi Crops",
             titleHi: "खरीफ और रबी फसलों के लिए ब्लॉक-स्तरीय सलाह तैयार करना",
             contentType: "PDF",
+            contentUrl: "/resources/meghdoot-gkms-advisory-templates.pdf",
             body: "Integrating heatwave/frost thresholds, dry-spell alerts, and pest-weather calendars into regional language SMS/Meghdoot bulletins.",
             bodyHi:
               "लू/पाला सीमाओं और कीट-मौसम कैलेंडर को क्षेत्रीय भाषा के मेघदूत बुलेटिन में एकीकृत करना।",
@@ -531,6 +534,7 @@ async function main() {
             title: "Indo-Gangetic Plain Winter Fog & Dust RGB Composites",
             titleHi: "सिंधु-गंगा के मैदान में शीतकालीन कोहरा एवं धूल RGB संयोजन",
             contentType: "PPT",
+            contentUrl: "/resources/insat-3dr-rgb-deck.html",
             body: "Using Night Microphysics RGB (12.0–10.8 µm, 10.8–3.9 µm) for aviation visibility warnings at Delhi IGI & northern airports.",
             bodyHi:
               "दिल्ली IGI और उत्तरी हवाई अड्डों पर विमानन दृश्यता चेतावनी के लिए रात्रि सूक्ष्मभौतिकी RGB का उपयोग।",
@@ -545,32 +549,47 @@ async function main() {
   await prisma.trainerLibraryResource.createMany({
     data: [
       {
-        title: "S-Band Doppler Radar Calibration & Clutter Filtering Lecture",
-        titleHi: "S-बैंड डॉप्लर रडार अंशांकन एवं क्लटर फ़िल्टरिंग व्याख्यान",
+        title: "Doppler Weather Radar Fundamentals (NPTEL Lecture)",
+        titleHi: "डॉप्लर मौसम रडार मूल सिद्धांत (NPTEL व्याख्यान)",
         resourceType: "VIDEO",
         subject: "Doppler Radar Meteorology",
         subjectHi: "डॉप्लर रडार मौसम विज्ञान",
-        url: "https://mausam.imd.gov.in/imd_latest/contents/dwr.php",
+        url: "https://www.youtube.com/watch?v=Lr4q8dIrfk0",
         description:
-          "45-minute recorded masterclass on ground clutter suppression and dual-pol ZDR calibration.",
+          "Open-courseware lecture on Doppler Weather Radar reflectivity, radial velocity, and severe storm sensing.",
         descriptionHi:
-          "ग्राउंड क्लटर दमन और दोहरे ध्रुवीकरण ZDR अंशांकन पर 45 मिनट का रिकॉर्डेड व्याख्यान।",
-        fileSizeLabel: "45 min • HD Video",
+          "डॉप्लर मौसम रडार परावर्तकता, रेडियल वेग और गंभीर तूफान संवेदन पर खुला शैक्षणिक व्याख्यान।",
+        fileSizeLabel: "Video Lecture",
         trainerId: trainerMeera.id,
         courseId: courseRadar.id,
       },
       {
-        title: "Tropical Cyclone Dvorak Technique Field Deck (PPTX/PDF)",
+        title: "The Dvorak Technique for Tropical Cyclones (NOAA/NHC)",
+        titleHi: "उष्णकटिबंधीय चक्रवातों के लिए ड्वोरक तकनीक (NOAA/NHC)",
+        resourceType: "VIDEO",
+        subject: "Tropical Cyclone Forecasting",
+        subjectHi: "उष्णकटिबंधीय चक्रवात पूर्वानुमान",
+        url: "https://www.youtube.com/watch?v=puzwXj7sSlw",
+        description:
+          "Official NOAA National Hurricane Center instructional video explaining satellite Dvorak intensity estimation.",
+        descriptionHi:
+          "उपग्रह ड्वोरक तीव्रता आकलन की व्याख्या करने वाला आधिकारिक NOAA प्रशिक्षण वीडियो।",
+        fileSizeLabel: "NOAA Training Video",
+        trainerId: trainerMeera.id,
+        courseId: courseCyclone.id,
+      },
+      {
+        title: "Tropical Cyclone Dvorak Technique Field Deck (Slides)",
         titleHi: "उष्णकटिबंधीय चक्रवात ड्वोरक तकनीक प्रस्तुति डेक",
         resourceType: "PPT",
         subject: "Tropical Cyclone Forecasting",
         subjectHi: "उष्णकटिबंधीय चक्रवात पूर्वानुमान",
-        url: "https://rsmcnewdelhi.imd.gov.in/",
+        url: "/resources/dvorak-cyclone-deck.html",
         description:
-          "Annotated slide deck with 18 historical Bay of Bengal & Arabian Sea cyclone case studies.",
+          "Interactive slide deck covering CI-number mapping, curved band/eye patterns, and Bay of Bengal warning protocols.",
         descriptionHi:
-          "बंगाल की खाड़ी और अरब सागर के 18 ऐतिहासिक चक्रवात मामलों की स्लाइड डेक।",
-        fileSizeLabel: "14.2 MB • 48 Slides",
+          "CI-नंबर मानचित्रण, आईवॉल पैटर्न और बंगाल की खाड़ी चेतावनी प्रोटोकॉल की इंटरैक्टिव स्लाइड डेक।",
+        fileSizeLabel: "4 Interactive Slides",
         trainerId: trainerMeera.id,
         courseId: courseCyclone.id,
       },
@@ -580,12 +599,12 @@ async function main() {
         resourceType: "PDF",
         subject: "Doppler Radar Meteorology",
         subjectHi: "डॉप्लर रडार मौसम विज्ञान",
-        url: "https://mausam.imd.gov.in/",
+        url: "/resources/imd-nowcast-sop-2026.pdf",
         description:
           "Official operational manual defining impact thresholds, color codes, and district escalation protocols.",
         descriptionHi:
           "प्रभाव सीमा, रंग कोड और जिला स्तरीय चेतावनी प्रोटोकॉल को परिभाषित करने वाला आधिकारिक मैनुअल।",
-        fileSizeLabel: "3.8 MB • PDF Manual",
+        fileSizeLabel: "PDF Manual",
         trainerId: trainerMeera.id,
         courseId: courseRadar.id,
       },
@@ -595,12 +614,12 @@ async function main() {
         resourceType: "STUDY_MATERIAL",
         subject: "Numerical Weather Prediction",
         subjectHi: "संख्यात्मक मौसम पूर्वानुमान",
-        url: "https://nwp.imd.gov.in/",
+        url: "/resources/wrf-bfs-nwp-handbook.html",
         description:
-          "Reference namelist parameters, cumulus schemes (Kain-Fritsch vs Grell-Freitas), and verification scripts.",
+          "Reference namelist parameters, cumulus schemes (Kain-Fritsch vs explicit convection), and ETS/CSI verification formulas.",
         descriptionHi:
-          "संदर्भ नेमलिस्ट पैरामीटर, क्यूम्यलस योजनाएं और सत्यापन स्क्रिप्ट।",
-        fileSizeLabel: "6.1 MB • Study Kit",
+          "संदर्भ नेमलिस्ट पैरामीटर, क्यूम्यलस योजनाएं और ETS/CSI सत्यापन सूत्र।",
+        fileSizeLabel: "Interactive Study Kit",
         trainerId: trainerSuresh.id,
         courseId: courseNwp.id,
       },
@@ -610,12 +629,12 @@ async function main() {
         resourceType: "PDF",
         subject: "Agrometeorology",
         subjectHi: "कृषि मौसम विज्ञान",
-        url: "https://imdagrimet.gov.in/",
+        url: "/resources/meghdoot-gkms-advisory-templates.pdf",
         description:
           "Bilingual crop-stage weather advisory matrix for paddy, wheat, cotton, and pulses.",
         descriptionHi:
           "धान, गेहूं, कपास और दलहन के लिए द्विभाषी फसल-चरण मौसम सलाह मैट्रिक्स।",
-        fileSizeLabel: "2.4 MB • PDF",
+        fileSizeLabel: "PDF Guide",
         trainerId: trainerSuresh.id,
         courseId: courseAgromet.id,
       },
@@ -625,12 +644,12 @@ async function main() {
         resourceType: "PPT",
         subject: "Satellite Meteorology",
         subjectHi: "उपग्रह मौसम विज्ञान",
-        url: "https://satellite.imd.gov.in/",
+        url: "/resources/insat-3dr-rgb-deck.html",
         description:
-          "Visual cheat-sheet for interpreting brightness temperature differences across Indian sub-regions.",
+          "Interactive slide guide for interpreting Night Microphysics Fog RGB and convective brightness temperatures.",
         descriptionHi:
-          "भारतीय उप-क्षेत्रों में चमक तापमान अंतर की व्याख्या के लिए विज़ुअल गाइड।",
-        fileSizeLabel: "9.5 MB • Slides",
+          "रात्रि सूक्ष्मभौतिकी कोहरा RGB और संवहनी चमक तापमान की व्याख्या के लिए स्लाइड गाइड।",
+        fileSizeLabel: "3 Interactive Slides",
         trainerId: trainerMeera.id,
         courseId: courseSat.id,
       },

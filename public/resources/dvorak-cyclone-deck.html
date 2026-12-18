@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Tropical Cyclone Dvorak Technique Field Deck — MoES / IMD</title>
+<style>
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  body { margin: 0; background: #0f172a; color: #f8fafc; display: flex; flex-direction: column; height: 100vh; }
+  header { background: #0c2d57; padding: 12px 20px; border-bottom: 3px solid #ea580c; display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 14px; margin: 0; color: #fbbf24; letter-spacing: 0.04em; text-transform: uppercase; }
+  main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 20px; overflow: auto; }
+  .slide { background: #ffffff; color: #0f172a; max-width: 840px; width: 100%; border-radius: 16px; padding: 32px; box-shadow: 0 20px 50px rgba(0,0,0,0.45); display: none; }
+  .slide.active { display: block; }
+  .tag { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #eff6ff; color: #0c2d57; font-size: 11px; font-weight: 700; margin-bottom: 10px; }
+  h2 { color: #0c2d57; margin: 0 0 12px 0; font-size: 24px; }
+  ul { line-height: 1.7; font-size: 15px; color: #334155; padding-left: 20px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; }
+  th { background: #f1f5f9; color: #0c2d57; }
+  footer { background: #1e293b; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; }
+  button { background: #ea580c; color: #fff; border: none; padding: 8px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 13px; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .counter { font-size: 13px; color: #cbd5e1; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MoES &amp; IMD Training Deck • IMD-102</h1>
+  <span style="font-size:12px;color:#cbd5e1;">RSMC New Delhi — Tropical Cyclone Forecasting</span>
+</header>
+<main>
+  <section class="slide active">
+    <span class="tag">SLIDE 1 / 4 • DVORAK FUNDAMENTALS</span>
+    <h2>Advanced Dvorak Technique (ADT) Overview</h2>
+    <ul>
+      <li><strong>Core Principle:</strong> Relates cloud pattern organization in INSAT-3D/3DR IR &amp; Visible imagery to Tropical Cyclone Maximum Sustained Wind (MSW) and Central Pressure.</li>
+      <li><strong>Key Metrics:</strong> Data T-number (DT), Model Expected T-number (MET), Pattern T-number (PT), Final T-number (FT), and Current Intensity (CI).</li>
+      <li><strong>North Indian Ocean Standard:</strong> IMD reports 3-minute sustained surface winds (knots) rather than 1-minute US NHC averages.</li>
+    </ul>
+  </section>
+  <section class="slide">
+    <span class="tag">SLIDE 2 / 4 • IMD INTENSITY SCALE</span>
+    <h2>IMD Classification &amp; CI-Number Mapping</h2>
+    <table>
+      <thead><tr><th>IMD Category</th><th>CI Number</th><th>3-Min Sustained Wind (kt)</th><th>Sea-Level Pressure Drop (hPa)</th></tr></thead>
+      <tbody>
+        <tr><td>Depression (D)</td><td>1.5</td><td>17 – 27 kt</td><td>3 – 4 hPa</td></tr>
+        <tr><td>Deep Depression (DD)</td><td>2.0</td><td>28 – 33 kt</td><td>5 – 6 hPa</td></tr>
+        <tr><td>Cyclonic Storm (CS)</td><td>2.5 – 3.0</td><td>34 – 47 kt</td><td>7 – 12 hPa</td></tr>
+        <tr><td>Severe Cyclonic Storm (SCS)</td><td>3.5</td><td>48 – 63 kt</td><td>13 – 20 hPa</td></tr>
+        <tr><td>Very Severe Cyclonic Storm (VSCS)</td><td>4.0 – 5.0</td><td>64 – 89 kt</td><td>21 – 44 hPa</td></tr>
+        <tr><td>Extremely Severe / Super Cyclone</td><td>5.5 – 8.0</td><td>90 – 120+ kt</td><td>45 – 80+ hPa</td></tr>
+      </tbody>
+    </table>
+  </section>
+  <section class="slide">
+    <span class="tag">SLIDE 3 / 4 • CLOUD PATTERNS</span>
+    <h2>Curved Band, Shear, CDO &amp; Eye Patterns</h2>
+    <ul>
+      <li><strong>Curved Band Pattern:</strong> Logarithmic spiral wrap measured in tenths (0.2 to 1.0+ turns) during early cyclogenesis over the Bay of Bengal.</li>
+      <li><strong>Central Dense Overcast (CDO):</strong> Dense, circular convective shield obscuring the circulation center (T2.5–T4.0).</li>
+      <li><strong>Eye Pattern:</strong> Distinct warm eye surrounded by cold (&lt; -65&deg;C) eyewall ring (T4.5+); adjust for eye temperature vs. surrounding ring.</li>
+    </ul>
+  </section>
+  <section class="slide">
+    <span class="tag">SLIDE 4 / 4 • LANDFALL &amp; SURGE BULLETINS</span>
+    <h2>Rapid Intensification &amp; Coastal Warnings</h2>
+    <ul>
+      <li><strong>Weakening Rule (CI Delay):</strong> When a weakening storm's T-number drops, CI holds steady for 6–12 hours to account for wind inertia.</li>
+      <li><strong>Storm Surge Coupling:</strong> Combine CI-derived MSW, radius of maximum winds (RMW), and coastal bathymetry for inundation advisories.</li>
+      <li><strong>Bulletin Escalation:</strong> Issue Pre-Cyclone Watch (72h), Cyclone Alert (48h), Cyclone Warning (24h), and Post-Landfall Outlook (12h).</li>
+    </ul>
+  </section>
+</main>
+<footer>
+  <button id="prev" onclick="go(-1)">&larr; Previous Slide</button>
+  <span class="counter" id="ctr">Slide 1 of 4</span>
+  <button id="next" onclick="go(1)">Next Slide &rarr;</button>
+</footer>
+<script>
+  let idx = 0;
+  const slides = document.querySelectorAll('.slide');
+  function render() {
+    slides.forEach((s, i) => s.classList.toggle('active', i === idx));
+    document.getElementById('ctr').textContent = 'Slide ' + (idx + 1) + ' of ' + slides.length;
+    document.getElementById('prev').disabled = idx === 0;
+    document.getElementById('next').disabled = idx === slides.length - 1;
+  }
+  function go(d) { idx = Math.max(0, Math.min(slides.length - 1, idx + d)); render(); }
+  window.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); });
+  render();
+</script>
+</body>
+</html>

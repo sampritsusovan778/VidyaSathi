@@ -2,7 +2,9 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   ArrowLeft,
   Award,
   BookOpen,
@@ -19,6 +21,12 @@ import {
   Video,
 } from "lucide-react";
 import { useLanguage } from "./LanguageProvider";
+import {
+  ResourceViewerModal,
+  getVideoEmbedInfo,
+  type ViewerResourceItem,
+} from "./ResourceViewerModal";
+import { formatEnumLabel } from "@/lib/format";
 
 interface ModuleItem {
   id: string;
@@ -104,12 +112,17 @@ export function CourseViewerClient({
   } | null;
 }) {
   const { locale } = useLanguage();
+  const router = useRouter();
   const [enrollment, setEnrollment] = useState(initialEnrollment);
   const [certificate, setCertificate] = useState(initialCertificate);
   const [activeModuleId, setActiveModuleId] = useState(
     course.modules[0]?.id ?? ""
   );
   const [busy, setBusy] = useState(false);
+  const [togglingModuleId, setTogglingModuleId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [previewResource, setPreviewResource] =
+    useState<ViewerResourceItem | null>(null);
 
   // Feedback form state
   const [rating, setRating] = useState(5);
@@ -124,53 +137,85 @@ export function CourseViewerClient({
 
   const handleEnroll = async () => {
     setBusy(true);
+    setActionError(null);
     try {
       const res = await fetch("/api/enrollments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ courseId: course.id }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setEnrollment({
-          id: data.enrollment.id,
-          status: data.enrollment.status,
-          progressPct: data.enrollment.progressPct,
-          completedModuleIds: [],
-        });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError(
+          data.error ||
+            (locale === "hi"
+              ? "नामांकन विफल रहा। कृपया पुनः प्रयास करें।"
+              : "Failed to enroll in course. Please try again.")
+        );
+        return;
       }
+      setEnrollment({
+        id: data.enrollment.id,
+        status: data.enrollment.status,
+        progressPct: data.enrollment.progressPct,
+        completedModuleIds: [],
+      });
+      router.refresh();
+    } catch {
+      setActionError(
+        locale === "hi"
+          ? "नेटवर्क त्रुटि: नामांकन सहेजा नहीं जा सका।"
+          : "Network error while enrolling in course."
+      );
     } finally {
       setBusy(false);
     }
   };
 
   const handleToggleModule = async (moduleId: string) => {
-    if (!enrollment) return;
-    setBusy(true);
+    if (!enrollment || togglingModuleId) return;
+    setTogglingModuleId(moduleId);
+    setActionError(null);
     try {
       const res = await fetch("/api/enrollments", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ courseId: course.id, toggleModuleId: moduleId }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setEnrollment({
-          id: data.enrollment.id,
-          status: data.enrollment.status,
-          progressPct: data.enrollment.progressPct,
-          completedModuleIds: data.completedModuleIds,
-        });
-        if (data.certificate) {
-          setCertificate({
-            certificateCode: data.certificate.certificateCode,
-            scorePct: data.certificate.scorePct,
-            issuedAt: data.certificate.issuedAt,
-          });
-        }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setActionError(
+          data.error ||
+            (locale === "hi"
+              ? "मॉड्यूल प्रगति सहेजी नहीं जा सकी।"
+              : "Failed to save module completion.")
+        );
+        return;
       }
+      setEnrollment({
+        id: data.enrollment.id,
+        status: data.enrollment.status,
+        progressPct: data.enrollment.progressPct,
+        completedModuleIds: Array.isArray(data.completedModuleIds)
+          ? data.completedModuleIds
+          : [],
+      });
+      if (data.certificate) {
+        setCertificate({
+          certificateCode: data.certificate.certificateCode,
+          scorePct: data.certificate.scorePct,
+          issuedAt: data.certificate.issuedAt,
+        });
+      }
+      router.refresh();
+    } catch {
+      setActionError(
+        locale === "hi"
+          ? "नेटवर्क त्रुटि: प्रगति अपडेट नहीं हो सकी।"
+          : "Network error while updating module progress."
+      );
     } finally {
-      setBusy(false);
+      setTogglingModuleId(null);
     }
   };
 
@@ -308,6 +353,23 @@ export function CourseViewerClient({
         )}
       </div>
 
+      {/* Error Toast */}
+      {actionError && (
+        <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 flex items-center justify-between gap-3 text-sm font-medium text-red-800">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" />
+            <span>{actionError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-xs font-semibold underline cursor-pointer"
+          >
+            {locale === "hi" ? "बंद करें" : "Dismiss"}
+          </button>
+        </div>
+      )}
+
       {/* Main Layout: Module Sidebar + Active Module Player */}
       {certificate && (
         <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-400 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -365,12 +427,12 @@ export function CourseViewerClient({
                     {enrollment && (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={togglingModuleId === mod.id}
                         onClick={() => handleToggleModule(mod.id)}
                         title={
                           isDone ? "Mark incomplete" : "Mark module complete"
                         }
-                        className="mt-0.5 text-[#15803d] cursor-pointer shrink-0"
+                        className="mt-0.5 text-[#15803d] cursor-pointer shrink-0 disabled:opacity-50"
                       >
                         {isDone ? (
                           <CheckCircle2 className="w-4 h-4" />
@@ -386,7 +448,7 @@ export function CourseViewerClient({
                       className="text-left flex-1 min-w-0 cursor-pointer"
                     >
                       <div className="text-[11px] font-bold text-[#154c8a]">
-                        M{mod.orderIndex} • {mod.contentType} • {mod.durationMin}m
+                        M{mod.orderIndex} • {formatEnumLabel(mod.contentType, locale)} • {mod.durationMin}m
                       </div>
                       <div className="font-semibold text-xs text-slate-900 mt-0.5">
                         {locale === "hi" ? mod.titleHi : mod.title}
@@ -474,57 +536,85 @@ export function CourseViewerClient({
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
                 <div>
                   <span className="text-xs font-bold text-[#ea580c]">
-                    MODULE {activeModule.orderIndex} • {activeModule.contentType}
+                    MODULE {activeModule.orderIndex} • {formatEnumLabel(activeModule.contentType, locale)}
                   </span>
                   <h2 className="text-xl font-bold text-[#0c2d57] mt-0.5">
                     {locale === "hi" ? activeModule.titleHi : activeModule.title}
                   </h2>
                 </div>
-                {enrollment && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleToggleModule(activeModule.id)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
-                      enrollment.completedModuleIds.includes(activeModule.id)
-                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                        : "bg-[#15803d] text-white hover:bg-emerald-700"
-                    }`}
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>
-                      {enrollment.completedModuleIds.includes(activeModule.id)
-                        ? locale === "hi"
-                          ? "पूर्ण चिह्नित"
-                          : "Completed"
-                        : locale === "hi"
-                        ? "मॉड्यूल पूर्ण करें"
-                        : "Mark Complete"}
-                    </span>
-                  </button>
+                {userRole === "TRAINEE" && (
+                  enrollment ? (
+                    <button
+                      type="button"
+                      disabled={togglingModuleId === activeModule.id}
+                      onClick={() => handleToggleModule(activeModule.id)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50 ${
+                        enrollment.completedModuleIds.includes(activeModule.id)
+                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                          : "bg-[#15803d] text-white hover:bg-emerald-700"
+                      }`}
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>
+                        {togglingModuleId === activeModule.id
+                          ? locale === "hi"
+                            ? "सहेजा जा रहा है..."
+                            : "Saving..."
+                          : enrollment.completedModuleIds.includes(activeModule.id)
+                          ? locale === "hi"
+                            ? "पूर्ण चिह्नित"
+                            : "Completed"
+                          : locale === "hi"
+                          ? "मॉड्यूल पूर्ण करें"
+                          : "Mark Complete"}
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleEnroll}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#ea580c] hover:bg-[#c2410c] text-white cursor-pointer disabled:opacity-50"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      <span>
+                        {busy
+                          ? locale === "hi"
+                            ? "नामांकन हो रहा है..."
+                            : "Enrolling..."
+                          : locale === "hi"
+                          ? "मॉड्यूल पूर्णता ट्रैक करने के लिए पहले नामांकन करें"
+                          : "Enroll first to track module completion"}
+                      </span>
+                    </button>
+                  )
                 )}
               </div>
 
               {activeModule.contentUrl &&
-                activeModule.contentType === "VIDEO" && (
-                  <div className="aspect-video w-full rounded-xl overflow-hidden bg-slate-900 border border-slate-200">
-                    {activeModule.contentUrl.endsWith(".mp4") ||
-                    activeModule.contentUrl.endsWith(".webm") ? (
-                      <video
-                        controls
-                        src={activeModule.contentUrl}
-                        className="w-full h-full"
-                      />
-                    ) : (
-                      <iframe
-                        src={activeModule.contentUrl}
-                        title={activeModule.title}
-                        className="w-full h-full"
-                        allowFullScreen
-                      />
-                    )}
-                  </div>
-                )}
+                activeModule.contentType === "VIDEO" && (() => {
+                  const videoInfo = getVideoEmbedInfo(activeModule.contentUrl);
+                  return (
+                    <div className="aspect-video w-full rounded-xl overflow-hidden bg-slate-900 border border-slate-200">
+                      {videoInfo.kind === "HTML5" ? (
+                        <video
+                          controls
+                          playsInline
+                          src={videoInfo.src}
+                          className="w-full h-full"
+                        />
+                      ) : (
+                        <iframe
+                          src={videoInfo.src}
+                          title={activeModule.title}
+                          className="w-full h-full"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                        />
+                      )}
+                    </div>
+                  );
+                })()}
 
               <div className="prose prose-slate max-w-none text-sm leading-relaxed text-slate-700">
                 <p>{locale === "hi" ? activeModule.bodyHi : activeModule.body}</p>
@@ -532,11 +622,19 @@ export function CourseViewerClient({
 
               {activeModule.contentUrl &&
                 activeModule.contentType !== "VIDEO" && (
-                  <a
-                    href={activeModule.contentUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-50 text-[#0c2d57] text-xs font-semibold hover:bg-blue-100"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreviewResource({
+                        title: activeModule.title,
+                        titleHi: activeModule.titleHi,
+                        resourceType: activeModule.contentType,
+                        url: activeModule.contentUrl!,
+                        description: activeModule.body,
+                        descriptionHi: activeModule.bodyHi,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-50 text-[#0c2d57] text-xs font-semibold hover:bg-blue-100 cursor-pointer"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     <span>
@@ -544,7 +642,7 @@ export function CourseViewerClient({
                         ? "संलग्न सामग्री / स्लाइड खोलें"
                         : "Open Attached Reference / Deck"}
                     </span>
-                  </a>
+                  </button>
                 )}
             </div>
           )}
@@ -559,12 +657,11 @@ export function CourseViewerClient({
               </h3>
               <div className="grid sm:grid-cols-2 gap-3">
                 {course.libraryResources.map((res) => (
-                  <a
+                  <button
                     key={res.id}
-                    href={res.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="rounded-xl bg-slate-50 border border-slate-200 p-4 hover:border-[#0c2d57] transition flex items-start gap-3"
+                    type="button"
+                    onClick={() => setPreviewResource(res)}
+                    className="text-left rounded-xl bg-slate-50 border border-slate-200 p-4 hover:border-[#0c2d57] transition flex items-start gap-3 cursor-pointer"
                   >
                     {res.resourceType === "VIDEO" ? (
                       <Video className="w-4 h-4 text-[#ea580c] shrink-0 mt-0.5" />
@@ -573,7 +670,7 @@ export function CourseViewerClient({
                     )}
                     <div className="min-w-0">
                       <div className="text-[11px] font-bold text-[#154c8a]">
-                        {res.resourceType}{" "}
+                        {formatEnumLabel(res.resourceType, locale)}{" "}
                         {res.fileSizeLabel ? `• ${res.fileSizeLabel}` : ""}
                       </div>
                       <div className="font-semibold text-xs text-slate-900 mt-0.5">
@@ -583,7 +680,7 @@ export function CourseViewerClient({
                         {locale === "hi" ? res.descriptionHi : res.description}
                       </div>
                     </div>
-                  </a>
+                  </button>
                 ))}
               </div>
             </div>
@@ -700,6 +797,11 @@ export function CourseViewerClient({
           </div>
         </div>
       </div>
+      <ResourceViewerModal
+        resource={previewResource}
+        locale={locale}
+        onClose={() => setPreviewResource(null)}
+      />
     </div>
   );
 }

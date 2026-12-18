@@ -24,6 +24,11 @@ import {
   Video,
 } from "lucide-react";
 import { useLanguage } from "./LanguageProvider";
+import {
+  ResourceViewerModal,
+  type ViewerResourceItem,
+} from "./ResourceViewerModal";
+import { formatEnumLabel } from "@/lib/format";
 import type { CompetencyStatus, RecommendedCourse } from "@/lib/competency";
 
 type TabKey = "OVERVIEW" | "CATALOG" | "ASSESSMENTS" | "LIBRARY" | "PROFILE";
@@ -144,6 +149,8 @@ export function TraineeDashboardClient({
   // Library filters
   const [libSubject, setLibSubject] = useState("ALL");
   const [libType, setLibType] = useState("ALL");
+  const [previewResource, setPreviewResource] =
+    useState<ViewerResourceItem | null>(null);
 
   // Profile editor state
   const [qualifications, setQualifications] = useState(
@@ -456,7 +463,7 @@ export function TraineeDashboardClient({
                           : "bg-slate-100 text-slate-600"
                       }`}
                     >
-                      {comp.status}
+                      {formatEnumLabel(comp.status, locale)}
                     </span>
                   </div>
                   <div className="font-bold text-sm text-slate-900">
@@ -823,11 +830,15 @@ export function TraineeDashboardClient({
                 onChange={(e) => setLibType(e.target.value)}
                 className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white"
               >
-                <option value="ALL">All Formats</option>
-                <option value="VIDEO">VIDEO</option>
-                <option value="PPT">PPT</option>
-                <option value="PDF">PDF</option>
-                <option value="STUDY_MATERIAL">STUDY_MATERIAL</option>
+                <option value="ALL">
+                  {locale === "hi" ? "सभी प्रारूप" : "All Formats"}
+                </option>
+                <option value="VIDEO">{formatEnumLabel("VIDEO", locale)}</option>
+                <option value="PPT">{formatEnumLabel("PPT", locale)}</option>
+                <option value="PDF">{formatEnumLabel("PDF", locale)}</option>
+                <option value="STUDY_MATERIAL">
+                  {formatEnumLabel("STUDY_MATERIAL", locale)}
+                </option>
               </select>
             </div>
           </div>
@@ -846,7 +857,7 @@ export function TraineeDashboardClient({
                       ) : (
                         <FileText className="w-3.5 h-3.5" />
                       )}
-                      {res.resourceType}
+                      {formatEnumLabel(res.resourceType, locale)}
                     </span>
                     {res.courseCode && (
                       <span className="text-[11px] font-semibold text-slate-500">
@@ -868,15 +879,26 @@ export function TraineeDashboardClient({
                       ? res.trainerNameHi
                       : res.trainerName}
                   </span>
-                  <a
-                    href={res.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-semibold text-[#ea580c] hover:underline shrink-0"
-                  >
-                    <span>{locale === "hi" ? "खोलें" : "Open Asset"}</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewResource(res)}
+                      className="inline-flex items-center gap-1 font-semibold text-[#ea580c] hover:underline cursor-pointer"
+                    >
+                      <span>{locale === "hi" ? "खोलें" : "Open"}</span>
+                    </button>
+                    <a
+                      href={res.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={
+                        locale === "hi" ? "नए टैब में खोलें" : "Open in new tab"
+                      }
+                      className="text-slate-400 hover:text-[#0c2d57]"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
                 </div>
               </div>
             ))}
@@ -1049,6 +1071,11 @@ export function TraineeDashboardClient({
           </button>
         </form>
       )}
+      <ResourceViewerModal
+        resource={previewResource}
+        locale={locale}
+        onClose={() => setPreviewResource(null)}
+      />
     </div>
   );
 }
