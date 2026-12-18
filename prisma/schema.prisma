@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -192,10 +192,13 @@ model Assessment {
   subject      String
   subjectHi    String
   description  String
-  isBaseline   Boolean     @default(false)
-  passingScore Int         @default(70)
-  durationMin  Int         @default(20)
-  deadline     DateTime?
+  isBaseline       Boolean     @default(false)
+  passingScore     Int         @default(70)
+  durationMin      Int         @default(20)
+  deadline         DateTime?
+  enableProctoring Boolean     @default(true)
+  requireWebcam    Boolean     @default(true)
+  maxAttempts      Int         @default(2)
   courseId     String?
   course       Course?     @relation(fields: [courseId], references: [id], onDelete: Cascade)
   competencyId String?
@@ -231,6 +234,11 @@ model Submission {
   scorePct                Int
   competencyBreakdownJson String?
   passed                  Boolean
+  violationCount          Int        @default(0)
+  violationLogsJson       String     @default("[]")
+  proctoringStatus        String     @default("CLEAN") // "CLEAN" | "FLAGGED" | "AUTO_SUBMITTED"
+  autoSubmitted           Boolean    @default(false)
+  webcamActive            Boolean    @default(false)
   submittedAt             DateTime   @default(now())
 }
 

@@ -27,11 +27,12 @@ export async function POST(
   }
 
   // Strict deadline enforcement on non-baseline timed assessments
-  if (
+  const isExpired = Boolean(
     !assessment.isBaseline &&
-    assessment.deadline &&
-    new Date() > assessment.deadline
-  ) {
+      assessment.deadline &&
+      new Date() > assessment.deadline
+  );
+  if (isExpired) {
     return NextResponse.json(
       {
         error:
@@ -41,9 +42,47 @@ export async function POST(
     );
   }
 
+  const existingAttempts = await prisma.submission.count({
+    where: { userId: user.id, assessmentId: assessment.id },
+  });
+
+  if (!assessment.isBaseline && existingAttempts >= assessment.maxAttempts) {
+    return NextResponse.json(
+      {
+        error: `Maximum attempts (${assessment.maxAttempts}) reached for this assessment.`,
+      },
+      { status: 403 }
+    );
+  }
+
   const body = await request.json().catch(() => ({}));
   const answersInput =
     body.answers && typeof body.answers === "object" ? body.answers : {};
+
+  const rawLogs = Array.isArray(body.violationLogs) ? body.violationLogs : [];
+  const sanitizedLogs = rawLogs
+    .slice(0, 50)
+    .map((entry: Record<string, unknown>) => ({
+      timestamp: String(entry?.timestamp ?? new Date().toISOString()),
+      type: String(entry?.type ?? "PROCTOR_EVENT").slice(0, 64),
+      message: String(entry?.message ?? "").slice(0, 300),
+    }));
+
+  const parsedViolations = Number.parseInt(
+    String(body.violationCount ?? "0"),
+    10
+  );
+  const violationCount =
+    Number.isFinite(parsedViolations) && parsedViolations >= 0
+      ? parsedViolations
+      : sanitizedLogs.length;
+  const autoSubmitted = Boolean(body.autoSubmitted);
+  const webcamActive = Boolean(body.webcamActive);
+  const proctoringStatus = autoSubmitted
+    ? "AUTO_SUBMITTED"
+    : violationCount > 0
+    ? "FLAGGED"
+    : "CLEAN";
 
   if (assessment.questions.length === 0) {
     return NextResponse.json(
@@ -85,6 +124,10 @@ export async function POST(
     (correctCount / assessment.questions.length) * 100
   );
   const passed = scorePct >= assessment.passingScore;
+  const attemptsUsed = existingAttempts + 1;
+  const canRevealAnswers = assessment.isBaseline
+    ? true
+    : Boolean(passed || attemptsUsed >= assessment.maxAttempts || isExpired);
 
   let competencyBreakdownJson: string | null = null;
   if (assessment.isBaseline) {
@@ -103,6 +146,11 @@ export async function POST(
       scorePct,
       competencyBreakdownJson,
       passed,
+      violationCount,
+      violationLogsJson: JSON.stringify(sanitizedLogs),
+      proctoringStatus,
+      autoSubmitted,
+      webcamActive,
     },
   });
 
@@ -136,10 +184,23 @@ export async function POST(
 
   return NextResponse.json(
     {
-      submission,
+      submission: {
+        ...submission,
+        violationLogs: sanitizedLogs,
+      },
+      attemptsUsed,
+      maxAttempts: assessment.maxAttempts,
       correctCount,
       totalQuestions: assessment.questions.length,
-      review,
+      review: canRevealAnswers
+        ? review
+        : review.map((r) => ({
+            questionId: r.questionId,
+            selectedIndex: r.selectedIndex,
+            correctIndex: null,
+            isCorrect: r.isCorrect,
+            explanation: null,
+          })),
       competencyProfile,
       certificate,
       certificateIssued,

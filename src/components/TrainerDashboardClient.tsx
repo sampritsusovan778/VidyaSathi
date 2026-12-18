@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   BookOpen,
   CalendarClock,
   CheckCircle2,
@@ -13,6 +14,8 @@ import {
   FileText,
   FolderKanban,
   Plus,
+  ShieldAlert,
+  ShieldCheck,
   Star,
   Trash2,
   Upload,
@@ -69,6 +72,11 @@ interface MonitoringRow {
   scorePct: number | null;
   passed: boolean | null;
   submittedAt: string | null;
+  proctoringStatus?: string | null;
+  violationCount?: number;
+  autoSubmitted?: boolean;
+  webcamActive?: boolean;
+  violationLogs?: Array<{ timestamp: string; type: string; message: string }>;
 }
 
 interface DraftQuestion {
@@ -181,6 +189,9 @@ export function TrainerDashboardClient({
   );
   const [monitoringRows, setMonitoringRows] = useState<MonitoringRow[]>([]);
   const [loadingMonitor, setLoadingMonitor] = useState(false);
+  const [expandedMonitorUserId, setExpandedMonitorUserId] = useState<
+    string | null
+  >(null);
 
   // MCQ Creator state
   const [quizTitle, setQuizTitle] = useState("");
@@ -190,6 +201,9 @@ export function TrainerDashboardClient({
   const [quizPassing, setQuizPassing] = useState(70);
   const [quizDuration, setQuizDuration] = useState(15);
   const [quizDeadline, setQuizDeadline] = useState("2026-12-31T18:00");
+  const [quizEnableProctoring, setQuizEnableProctoring] = useState(true);
+  const [quizRequireWebcam, setQuizRequireWebcam] = useState(true);
+  const [quizMaxAttempts, setQuizMaxAttempts] = useState(2);
   const [draftQuestions, setDraftQuestions] = useState<DraftQuestion[]>([
     {
       prompt: "",
@@ -366,6 +380,9 @@ export function TrainerDashboardClient({
           passingScore: quizPassing,
           durationMin: quizDuration,
           deadline: quizDeadline,
+          enableProctoring: quizEnableProctoring,
+          requireWebcam: quizEnableProctoring ? quizRequireWebcam : false,
+          maxAttempts: quizMaxAttempts,
           questions: draftQuestions,
         }),
       });
@@ -934,6 +951,8 @@ export function TrainerDashboardClient({
                         "Status",
                         "Score (%)",
                         "Result",
+                        "Integrity Status",
+                        "Violations",
                         "Submitted At",
                       ],
                       monitoringRows.map((r) => [
@@ -945,6 +964,8 @@ export function TrainerDashboardClient({
                         r.status,
                         r.scorePct ?? "",
                         r.passed === null ? "" : r.passed ? "PASS" : "FAIL",
+                        r.proctoringStatus ?? "",
+                        r.violationCount ?? 0,
                         r.submittedAt ?? "",
                       ])
                     );
@@ -985,51 +1006,159 @@ export function TrainerDashboardClient({
                         {locale === "hi" ? "अंक" : "Score"}
                       </th>
                       <th className="py-2.5 px-3">
+                        {locale === "hi" ? "अखंडता" : "Integrity"}
+                      </th>
+                      <th className="py-2.5 px-3">
                         {locale === "hi" ? "सबमिट समय" : "Submitted"}
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {monitoringRows.map((row) => (
-                      <tr key={row.userId}>
-                        <td className="py-2.5 px-3">
-                          <div className="font-semibold text-slate-900 text-xs">
-                            {locale === "hi" && row.nameHi
-                              ? row.nameHi
-                              : row.name}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {row.cadre}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3 text-xs text-slate-600">
-                          {row.department}
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                              row.status === "SUBMITTED"
-                                ? "bg-emerald-50 text-emerald-700"
-                                : row.status === "MISSED_DEADLINE"
-                                ? "bg-red-50 text-red-700"
-                                : "bg-amber-50 text-amber-800"
-                            }`}
-                          >
-                            {row.status}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 text-xs font-bold text-slate-900">
-                          {row.scorePct !== null
-                            ? `${row.scorePct}% (${row.passed ? "PASS" : "FAIL"})`
-                            : "—"}
-                        </td>
-                        <td className="py-2.5 px-3 text-xs text-slate-500">
-                          {row.submittedAt
-                            ? new Date(row.submittedAt).toLocaleString()
-                            : "—"}
-                        </td>
-                      </tr>
-                    ))}
+                    {monitoringRows.map((row) => {
+                      const logs = row.violationLogs ?? [];
+                      const vCount = row.violationCount ?? 0;
+                      const isExpanded = expandedMonitorUserId === row.userId;
+                      const logTooltip = logs
+                        .map(
+                          (l) =>
+                            `${new Date(l.timestamp).toLocaleTimeString()} [${l.type}] ${l.message}`
+                        )
+                        .join("\n");
+
+                      return (
+                        <React.Fragment key={row.userId}>
+                          <tr>
+                            <td className="py-2.5 px-3">
+                              <div className="font-semibold text-slate-900 text-xs">
+                                {locale === "hi" && row.nameHi
+                                  ? row.nameHi
+                                  : row.name}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {row.cadre}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 text-xs text-slate-600">
+                              {row.department}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                  row.status === "SUBMITTED"
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : row.status === "MISSED_DEADLINE"
+                                    ? "bg-red-50 text-red-700"
+                                    : "bg-amber-50 text-amber-800"
+                                }`}
+                              >
+                                {row.status}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-xs font-bold text-slate-900">
+                              {row.scorePct !== null
+                                ? `${row.scorePct}% (${row.passed ? "PASS" : "FAIL"})`
+                                : "—"}
+                            </td>
+                            <td className="py-2.5 px-3 text-xs">
+                              {row.proctoringStatus ? (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    title={logTooltip || undefined}
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                      row.proctoringStatus === "AUTO_SUBMITTED"
+                                        ? "bg-red-100 text-red-800"
+                                        : row.proctoringStatus === "FLAGGED" ||
+                                          vCount > 0
+                                        ? "bg-amber-100 text-amber-900"
+                                        : "bg-emerald-100 text-emerald-800"
+                                    }`}
+                                  >
+                                    {row.proctoringStatus ===
+                                    "AUTO_SUBMITTED" ? (
+                                      <>
+                                        <ShieldAlert className="w-3 h-3" />
+                                        <span>
+                                          {locale === "hi"
+                                            ? "स्वतः सबमिट"
+                                            : "Auto-Submitted"}
+                                        </span>
+                                      </>
+                                    ) : row.proctoringStatus === "FLAGGED" ||
+                                      vCount > 0 ? (
+                                      <>
+                                        <AlertTriangle className="w-3 h-3" />
+                                        <span>
+                                          {locale === "hi"
+                                            ? `चिह्नित (${vCount})`
+                                            : `Flagged (${vCount})`}
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <ShieldCheck className="w-3 h-3" />
+                                        <span>
+                                          {locale === "hi" ? "स्वच्छ" : "Clean"}
+                                        </span>
+                                      </>
+                                    )}
+                                  </span>
+                                  {logs.length > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExpandedMonitorUserId(
+                                          isExpanded ? null : row.userId
+                                        )
+                                      }
+                                      className="text-[11px] font-semibold text-[#0c2d57] hover:underline cursor-pointer"
+                                    >
+                                      {isExpanded
+                                        ? locale === "hi"
+                                          ? "छिपाएं"
+                                          : "Hide"
+                                        : locale === "hi"
+                                        ? "विवरण"
+                                        : "Logs"}
+                                    </button>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-xs text-slate-500">
+                              {row.submittedAt
+                                ? new Date(row.submittedAt).toLocaleString()
+                                : "—"}
+                            </td>
+                          </tr>
+                          {isExpanded && logs.length > 0 && (
+                            <tr className="bg-slate-50">
+                              <td colSpan={6} className="px-3 py-2.5 text-xs">
+                                <ul className="space-y-1 text-slate-600">
+                                  {logs.map((l, idx) => (
+                                    <li
+                                      key={idx}
+                                      className="flex items-start gap-2"
+                                    >
+                                      <span className="font-mono text-[11px] text-slate-500 shrink-0">
+                                        {new Date(
+                                          l.timestamp
+                                        ).toLocaleTimeString()}
+                                      </span>
+                                      <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-800 font-mono text-[10px] font-bold shrink-0">
+                                        {l.type}
+                                      </span>
+                                      <span>{l.message}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1164,6 +1293,68 @@ export function TrainerDashboardClient({
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-semibold uppercase text-slate-600 mb-1">
+                  {locale === "hi" ? "अधिकतम प्रयास (1–5)" : "Max Attempts (1–5)"}
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={quizMaxAttempts}
+                  onChange={(e) =>
+                    setQuizMaxAttempts(
+                      Math.min(
+                        5,
+                        Math.max(1, Number.parseInt(e.target.value, 10) || 2)
+                      )
+                    )
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center gap-4">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={quizEnableProctoring}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setQuizEnableProctoring(checked);
+                    if (!checked) setQuizRequireWebcam(false);
+                  }}
+                  className="accent-[#0c2d57] w-4 h-4"
+                />
+                <span>
+                  {locale === "hi"
+                    ? "एंटी-चीट प्रॉक्टरिंग सक्षम करें (पूर्ण-स्क्रीन व टैब लॉक)"
+                    : "Enable Anti-Cheat Proctoring (Fullscreen & Tab Lock)"}
+                </span>
+              </label>
+
+              <label
+                className={`inline-flex items-center gap-2 text-xs font-semibold cursor-pointer ${
+                  quizEnableProctoring
+                    ? "text-slate-800"
+                    : "text-slate-400 cursor-not-allowed"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  disabled={!quizEnableProctoring}
+                  checked={quizEnableProctoring && quizRequireWebcam}
+                  onChange={(e) => setQuizRequireWebcam(e.target.checked)}
+                  className="accent-[#0c2d57] w-4 h-4"
+                />
+                <span>
+                  {locale === "hi"
+                    ? "ऑन-डिवाइस वेबकैम जांच आवश्यक (MediaPipe)"
+                    : "Require On-Device Webcam Check (MediaPipe Edge ML)"}
+                </span>
+              </label>
             </div>
 
             <div className="space-y-4 pt-2">

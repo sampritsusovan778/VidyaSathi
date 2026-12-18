@@ -52,6 +52,14 @@ export async function POST(request: Request) {
     5,
     Number.parseInt(String(body.durationMin ?? "15"), 10) || 15
   );
+  const enableProctoring =
+    body.enableProctoring !== undefined ? Boolean(body.enableProctoring) : true;
+  const requireWebcam =
+    body.requireWebcam !== undefined ? Boolean(body.requireWebcam) : true;
+  const maxAttempts = Math.min(
+    5,
+    Math.max(1, Number.parseInt(String(body.maxAttempts ?? "2"), 10) || 2)
+  );
   const deadlineRaw = body.deadline ? String(body.deadline).trim() : "";
   const courseId = body.courseId ? String(body.courseId).trim() : null;
   const competencyId = body.competencyId
@@ -138,6 +146,9 @@ export async function POST(request: Request) {
       isBaseline: false,
       passingScore,
       durationMin,
+      enableProctoring,
+      requireWebcam,
+      maxAttempts,
       deadline,
       courseId: courseId || null,
       competencyId: competencyId || null,

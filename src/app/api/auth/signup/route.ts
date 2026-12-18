@@ -56,6 +56,7 @@ export async function POST(request: Request) {
     const skills = String(
       body.skills || "Synoptic Charting, Weather Telemetry"
     ).trim();
+    const bio = body.bio ? String(body.bio).trim() : null;
 
     const user = await prisma.user.create({
       data: {
@@ -87,6 +88,7 @@ export async function POST(request: Request) {
                   qualifications,
                   experienceYears: Number.parseInt(experienceText, 10) || 5,
                   subjectExpertiseTags: interestsOrTags,
+                  ...(bio ? { bio, bioHi: bio } : {}),
                 },
               },
             }),

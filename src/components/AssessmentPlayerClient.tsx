@@ -11,14 +11,24 @@ import {
   ClipboardCheck,
   Clock,
   Download,
+  Eye,
   Lock,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Users,
   XCircle,
 } from "lucide-react";
 import { useLanguage } from "./LanguageProvider";
+import { WebcamProctor } from "./WebcamProctor";
 import { downloadCsvFile } from "@/lib/csv";
 import type { CompetencyStatus, RecommendedCourse } from "@/lib/competency";
+
+export interface ViolationLogEntry {
+  timestamp: string;
+  type: string;
+  message: string;
+}
 
 interface QuestionItem {
   id: string;
@@ -31,6 +41,69 @@ interface QuestionItem {
   competencyTitleHi: string | null;
   correctIndex: number | null;
   explanation: string | null;
+  optionOrder?: number[];
+}
+
+interface SubmissionData {
+  id: string;
+  scorePct: number;
+  passed: boolean;
+  answers: Record<string, number>;
+  submittedAt: string;
+  violationCount?: number;
+  proctoringStatus?: string;
+  autoSubmitted?: boolean;
+  webcamActive?: boolean;
+  violationLogs?: ViolationLogEntry[];
+}
+
+const MAX_STRIKES = 3;
+
+function createSeededRng(seedStr: string) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < seedStr.length; i++) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return () => {
+    h += 0x6d2b79f5;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffleWithRng<T>(items: T[], rng: () => number): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+function withDefaultOptionOrder(items: QuestionItem[]): QuestionItem[] {
+  return items.map((q) => ({
+    ...q,
+    optionOrder: q.options.map((_, idx) => idx),
+  }));
+}
+
+function buildShuffledQuestions(
+  items: QuestionItem[],
+  seedStr: string
+): QuestionItem[] {
+  const rng = createSeededRng(seedStr);
+  const shuffledQs = shuffleWithRng(items, rng);
+  return shuffledQs.map((q) => ({
+    ...q,
+    optionOrder: shuffleWithRng(
+      q.options.map((_, idx) => idx),
+      rng
+    ),
+  }));
 }
 
 export function AssessmentPlayerClient({
@@ -52,18 +125,16 @@ export function AssessmentPlayerClient({
     durationMin: number;
     deadline: string | null;
     isExpired: boolean;
+    enableProctoring: boolean;
+    requireWebcam: boolean;
+    maxAttempts: number;
+    attemptsUsed: number;
     courseId: string | null;
     courseTitle: string | null;
     courseTitleHi: string | null;
     questions: QuestionItem[];
   };
-  initialSubmission: {
-    id: string;
-    scorePct: number;
-    passed: boolean;
-    answers: Record<string, number>;
-    submittedAt: string;
-  } | null;
+  initialSubmission: SubmissionData | null;
   monitoring: Array<{
     userId: string;
     name: string;
@@ -75,15 +146,31 @@ export function AssessmentPlayerClient({
     scorePct: number | null;
     passed: boolean | null;
     submittedAt: string | null;
+    proctoringStatus: string | null;
+    violationCount: number;
+    autoSubmitted: boolean;
+    webcamActive: boolean;
+    violationLogs: ViolationLogEntry[];
   }>;
 }) {
   const { locale } = useLanguage();
+  const isProctored =
+    userRole === "TRAINEE" &&
+    !assessment.isBaseline &&
+    assessment.enableProctoring;
+
+  const [attemptsUsed, setAttemptsUsed] = useState(assessment.attemptsUsed);
   const [answers, setAnswers] = useState<Record<string, number>>(
     initialSubmission?.answers ?? {}
   );
-  const [submission, setSubmission] = useState(initialSubmission);
-  const [questions, setQuestions] = useState<QuestionItem[]>(
-    assessment.questions
+  const [submission, setSubmission] = useState<SubmissionData | null>(
+    initialSubmission
+  );
+  const [questions, setQuestions] = useState<QuestionItem[]>(() =>
+    withDefaultOptionOrder(assessment.questions)
+  );
+  const [examStarted, setExamStarted] = useState<boolean>(
+    !isProctored || Boolean(initialSubmission)
   );
   const [competencyResult, setCompetencyResult] = useState<{
     competencies: CompetencyStatus[];
@@ -95,9 +182,24 @@ export function AssessmentPlayerClient({
   const [secondsLeft, setSecondsLeft] = useState<number>(
     assessment.durationMin * 60
   );
+
+  // Proctoring state (kept in React state + refs with zero mid-exam network calls)
+  const [violationCount, setViolationCount] = useState(0);
+  const [warningBanner, setWarningBanner] = useState<string | null>(null);
+  const [expandedRowUserId, setExpandedRowUserId] = useState<string | null>(
+    null
+  );
+
   const answersRef = useRef(answers);
   answersRef.current = answers;
   const autoSubmittedRef = useRef(false);
+  const submittingRef = useRef(false);
+  const violationCountRef = useRef(0);
+  const violationLogsRef = useRef<ViolationLogEntry[]>([]);
+  const webcamActiveRef = useRef(false);
+  const lastBrowserStrikeAtRef = useRef(0);
+  const wasFullscreenRef = useRef(false);
+  const isEndingExamRef = useRef(false);
 
   const backHref =
     userRole === "ADMIN"
@@ -106,23 +208,57 @@ export function AssessmentPlayerClient({
       ? "/trainer"
       : "/trainee";
 
+  const attemptsExhausted =
+    userRole === "TRAINEE" &&
+    !assessment.isBaseline &&
+    attemptsUsed >= assessment.maxAttempts;
+
   const canAttempt =
-    userRole === "TRAINEE" && !assessment.isExpired && !submission;
+    userRole === "TRAINEE" &&
+    !assessment.isExpired &&
+    !attemptsExhausted &&
+    !submission &&
+    examStarted;
+
+  const proctoringLive = isProctored && canAttempt && !submitting;
 
   const submitAssessment = useCallback(
-    async (answersPayload: Record<string, number>) => {
+    async (
+      answersPayload: Record<string, number>,
+      isViolationAutoSubmit = false
+    ) => {
+      if (submittingRef.current) return;
+      submittingRef.current = true;
+      isEndingExamRef.current = true;
       setError(null);
       setSubmitting(true);
+
+      if (typeof document !== "undefined" && document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+
       try {
         const res = await fetch(`/api/assessments/${assessment.id}/submit`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ answers: answersPayload }),
+          body: JSON.stringify({
+            answers: answersPayload,
+            violationCount: violationCountRef.current,
+            violationLogs: violationLogsRef.current,
+            autoSubmitted: isViolationAutoSubmit,
+            webcamActive: webcamActiveRef.current,
+          }),
         });
         const data = await res.json();
         if (!res.ok) {
           setError(data.error || "Failed to submit assessment.");
           return;
+        }
+
+        if (typeof data.attemptsUsed === "number") {
+          setAttemptsUsed(data.attemptsUsed);
+        } else {
+          setAttemptsUsed((prev) => prev + 1);
         }
 
         setSubmission({
@@ -131,16 +267,32 @@ export function AssessmentPlayerClient({
           passed: data.submission.passed,
           answers: answersPayload,
           submittedAt: data.submission.submittedAt,
+          violationCount: data.submission.violationCount ?? violationCountRef.current,
+          proctoringStatus:
+            data.submission.proctoringStatus ??
+            (isViolationAutoSubmit
+              ? "AUTO_SUBMITTED"
+              : violationCountRef.current > 0
+              ? "FLAGGED"
+              : "CLEAN"),
+          autoSubmitted: Boolean(
+            data.submission.autoSubmitted ?? isViolationAutoSubmit
+          ),
+          webcamActive: Boolean(
+            data.submission.webcamActive ?? webcamActiveRef.current
+          ),
+          violationLogs:
+            data.submission.violationLogs ?? violationLogsRef.current,
         });
 
         const reviewMap = new Map<
           string,
-          { correctIndex: number; explanation: string | null }
+          { correctIndex: number | null; explanation: string | null }
         >(
           (data.review || []).map(
             (r: {
               questionId: string;
-              correctIndex: number;
+              correctIndex: number | null;
               explanation: string | null;
             }) => [r.questionId, r]
           )
@@ -169,12 +321,59 @@ export function AssessmentPlayerClient({
           setIssuedCertCode(data.certificate.certificateCode);
         }
       } finally {
+        submittingRef.current = false;
         setSubmitting(false);
       }
     },
     [assessment.id, assessment.isBaseline]
   );
 
+  const registerStrike = useCallback(
+    (type: string, message: string, isBrowserStrike = false) => {
+      if (autoSubmittedRef.current || submittingRef.current) return;
+
+      if (isBrowserStrike) {
+        const now = Date.now();
+        if (now - lastBrowserStrikeAtRef.current < 1500) {
+          return;
+        }
+        lastBrowserStrikeAtRef.current = now;
+      }
+
+      const nextCount = violationCountRef.current + 1;
+      violationCountRef.current = nextCount;
+      const entry: ViolationLogEntry = {
+        timestamp: new Date().toISOString(),
+        type,
+        message,
+      };
+      violationLogsRef.current = [...violationLogsRef.current, entry];
+
+      setViolationCount(nextCount);
+      setWarningBanner(
+        locale === "hi"
+          ? `अखंडता चेतावनी ${nextCount} / ${MAX_STRIKES}: ${message}`
+          : `Integrity Strike ${nextCount} / ${MAX_STRIKES}: ${message}`
+      );
+
+      if (nextCount >= MAX_STRIKES) {
+        autoSubmittedRef.current = true;
+        void submitAssessment(answersRef.current, true);
+      }
+    },
+    [locale, submitAssessment]
+  );
+
+  const logProctorInfo = useCallback((type: string, message: string) => {
+    const entry: ViolationLogEntry = {
+      timestamp: new Date().toISOString(),
+      type,
+      message,
+    };
+    violationLogsRef.current = [...violationLogsRef.current, entry];
+  }, []);
+
+  // Countdown timer
   useEffect(() => {
     if (!canAttempt) return;
     autoSubmittedRef.current = false;
@@ -182,9 +381,9 @@ export function AssessmentPlayerClient({
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
-          if (!autoSubmittedRef.current) {
+          if (!autoSubmittedRef.current && !submittingRef.current) {
             autoSubmittedRef.current = true;
-            void submitAssessment(answersRef.current);
+            void submitAssessment(answersRef.current, false);
           }
           return 0;
         }
@@ -194,9 +393,131 @@ export function AssessmentPlayerClient({
     return () => clearInterval(interval);
   }, [canAttempt, submitAssessment]);
 
+  // Browser Lock listeners during active proctored exam
+  useEffect(() => {
+    if (!proctoringLive) return;
+
+    wasFullscreenRef.current = Boolean(document.fullscreenElement);
+
+    const preventAction = (e: Event) => {
+      e.preventDefault();
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      if (
+        ((e.ctrlKey || e.metaKey) && (key === "c" || key === "v" || key === "x")) ||
+        e.key === "F12" ||
+        e.key === "PrintScreen"
+      ) {
+        e.preventDefault();
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (isEndingExamRef.current) return;
+      if (document.hidden) {
+        registerStrike(
+          "TAB_SWITCH",
+          "Switched browser tab or minimized window during exam.",
+          true
+        );
+      }
+    };
+
+    const handleWindowBlur = () => {
+      if (isEndingExamRef.current) return;
+      registerStrike(
+        "WINDOW_BLUR",
+        "Exam window lost focus during active attempt.",
+        true
+      );
+    };
+
+    const handleFullscreenChange = () => {
+      const currentlyFullscreen = Boolean(document.fullscreenElement);
+      if (currentlyFullscreen) {
+        wasFullscreenRef.current = true;
+        return;
+      }
+      if (wasFullscreenRef.current && !isEndingExamRef.current) {
+        wasFullscreenRef.current = false;
+        registerStrike(
+          "FULLSCREEN_EXIT",
+          "Exited fullscreen mode before completing the exam.",
+          true
+        );
+      }
+    };
+
+    document.addEventListener("contextmenu", preventAction);
+    document.addEventListener("copy", preventAction);
+    document.addEventListener("cut", preventAction);
+    document.addEventListener("paste", preventAction);
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("blur", handleWindowBlur);
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+
+    return () => {
+      document.removeEventListener("contextmenu", preventAction);
+      document.removeEventListener("copy", preventAction);
+      document.removeEventListener("cut", preventAction);
+      document.removeEventListener("paste", preventAction);
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("blur", handleWindowBlur);
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+    };
+  }, [proctoringLive, registerStrike]);
+
+  // Ensure fullscreen is exited if component unmounts mid-attempt
+  useEffect(() => {
+    return () => {
+      isEndingExamRef.current = true;
+      if (typeof document !== "undefined" && document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+    };
+  }, []);
+
+  const handleStartProctoredExam = () => {
+    isEndingExamRef.current = false;
+    autoSubmittedRef.current = false;
+    violationCountRef.current = 0;
+    violationLogsRef.current = [];
+    webcamActiveRef.current = false;
+    lastBrowserStrikeAtRef.current = 0;
+    setViolationCount(0);
+    setWarningBanner(null);
+    setAnswers({});
+    setSecondsLeft(assessment.durationMin * 60);
+    setQuestions(
+      buildShuffledQuestions(
+        assessment.questions.map((q) => ({
+          ...q,
+          correctIndex: null,
+          explanation: null,
+        })),
+        `${assessment.id}-attempt-${attemptsUsed + 1}`
+      )
+    );
+
+    if (typeof document !== "undefined" && document.documentElement.requestFullscreen) {
+      document.documentElement
+        .requestFullscreen()
+        .then(() => {
+          wasFullscreenRef.current = true;
+        })
+        .catch(() => {});
+    }
+
+    setExamStarted(true);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await submitAssessment(answers);
+    await submitAssessment(answers, false);
   };
 
   const formatTimer = (totalSec: number) => {
@@ -205,8 +526,52 @@ export function AssessmentPlayerClient({
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   };
 
+  const renderIntegrityBadge = (
+    proctoringStatus: string | null | undefined,
+    vCount: number
+  ) => {
+    if (!proctoringStatus) {
+      return <span className="text-xs text-slate-400">—</span>;
+    }
+    if (proctoringStatus === "AUTO_SUBMITTED") {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800 border border-red-200">
+          <ShieldAlert className="w-3.5 h-3.5" />
+          <span>{locale === "hi" ? "स्वतः सबमिट" : "AUTO-SUBMITTED"}</span>
+        </span>
+      );
+    }
+    if (proctoringStatus === "FLAGGED" || vCount > 0) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-200">
+          <AlertTriangle className="w-3.5 h-3.5" />
+          <span>
+            {locale === "hi"
+              ? `चेतावनी (${vCount})`
+              : `FLAGGED (${vCount} ${vCount === 1 ? "warning" : "warnings"})`}
+          </span>
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
+        <ShieldCheck className="w-3.5 h-3.5" />
+        <span>{locale === "hi" ? "स्वच्छ" : "CLEAN"}</span>
+      </span>
+    );
+  };
+
+  const canRetake =
+    !assessment.isExpired &&
+    userRole === "TRAINEE" &&
+    (assessment.isBaseline || attemptsUsed < assessment.maxAttempts);
+
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div
+      className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 ${
+        proctoringLive ? "select-none" : ""
+      }`}
+    >
       <Link
         href={backHref}
         className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0c2d57] hover:underline"
@@ -229,6 +594,21 @@ export function AssessmentPlayerClient({
             <span className="px-2.5 py-0.5 rounded bg-blue-50 text-[#0c2d57] text-xs font-bold">
               {locale === "hi" ? assessment.subjectHi : assessment.subject}
             </span>
+            {isProctored && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold">
+                <Eye className="w-3.5 h-3.5" />
+                <span>
+                  {locale === "hi" ? "प्रॉक्टर्ड परीक्षा" : "AI PROCTORED"}
+                </span>
+              </span>
+            )}
+            {userRole === "TRAINEE" && !assessment.isBaseline && (
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">
+                {locale === "hi"
+                  ? `प्रयास ${attemptsUsed} / ${assessment.maxAttempts}`
+                  : `Attempts: ${attemptsUsed} / ${assessment.maxAttempts}`}
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-600">
@@ -280,6 +660,28 @@ export function AssessmentPlayerClient({
         <p className="text-sm text-slate-600">{assessment.description}</p>
       </div>
 
+      {/* Prominent Integrity Strike Warning Banner */}
+      {proctoringLive && warningBanner && (
+        <div className="rounded-2xl bg-red-50 border-2 border-red-400 px-5 py-4 flex items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-center gap-3">
+            <ShieldAlert className="w-6 h-6 text-red-700 shrink-0" />
+            <div>
+              <div className="font-extrabold text-sm text-red-900">
+                {warningBanner}
+              </div>
+              <div className="text-xs text-red-700 mt-0.5">
+                {locale === "hi"
+                  ? "तीसरी अखंडता चेतावनी पर परीक्षा स्वतः सबमिट हो जाएगी।"
+                  : "Reaching Strike 3 will immediately auto-submit your current answers."}
+              </div>
+            </div>
+          </div>
+          <span className="px-3 py-1 rounded-full bg-red-700 text-white font-mono text-xs font-bold shrink-0">
+            {violationCount} / {MAX_STRIKES}
+          </span>
+        </div>
+      )}
+
       {/* Strict Deadline Expired Banner */}
       {assessment.isExpired && userRole === "TRAINEE" && !submission && (
         <div className="rounded-2xl bg-red-50 border border-red-200 p-6 flex items-start gap-3">
@@ -294,6 +696,44 @@ export function AssessmentPlayerClient({
               {locale === "hi"
                 ? "इस विषय-वार परीक्षा की समय सीमा समाप्त हो चुकी है। नई परीक्षा या विस्तार के लिए अपने प्रशिक्षक से संपर्क करें।"
                 : "This timed subject-wise assessment has passed its strict submission deadline and is automatically locked."}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Max Attempts Exhausted Banner */}
+      {attemptsExhausted && !assessment.isExpired && !submission && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 p-6 flex items-start gap-3">
+          <Lock className="w-6 h-6 text-amber-700 shrink-0 mt-0.5" />
+          <div>
+            <h2 className="font-bold text-base text-amber-900">
+              {locale === "hi"
+                ? "अधिकतम प्रयास पूर्ण — मूल्यांकन लॉक है"
+                : "Maximum Attempts Reached"}
+            </h2>
+            <p className="text-sm text-amber-800 mt-1">
+              {locale === "hi"
+                ? `आपने इस परीक्षा के सभी ${assessment.maxAttempts} निर्धारित प्रयास उपयोग कर लिए हैं।`
+                : `You have used all ${assessment.maxAttempts} allowed attempts for this assessment.`}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Auto-Submitted Notice */}
+      {submission?.autoSubmitted && (
+        <div className="rounded-2xl bg-red-50 border-2 border-red-400 p-5 flex items-start gap-3">
+          <ShieldAlert className="w-6 h-6 text-red-700 shrink-0 mt-0.5" />
+          <div>
+            <h2 className="font-bold text-base text-red-900">
+              {locale === "hi"
+                ? "प्रॉक्टरिंग उल्लंघनों के कारण स्वतः सबमिट किया गया"
+                : "Auto-Submitted Due to Proctoring Violations"}
+            </h2>
+            <p className="text-xs text-red-800 mt-1">
+              {locale === "hi"
+                ? "3 प्रॉक्टरिंग चेतावनियां दर्ज होने के बाद आपके वर्तमान उत्तर स्वतः सबमिट कर दिए गए और प्रशिक्षक के डैशबोर्ड में लॉग किए गए।"
+                : "Your current answers were automatically submitted after reaching 3 proctoring strikes and logged for Trainer/Admin review."}
             </p>
           </div>
         </div>
@@ -314,44 +754,184 @@ export function AssessmentPlayerClient({
             ) : (
               <AlertTriangle className="w-7 h-7 text-amber-700 shrink-0" />
             )}
-            <div>
-              <div className="text-lg font-extrabold text-slate-900">
-                {locale === "hi" ? "आपका स्कोर:" : "Your Score:"}{" "}
-                {submission.scorePct}%{" "}
-                <span className="text-sm font-bold">
-                  ({submission.passed ? "PASSED" : "NEEDS IMPROVEMENT"})
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2 text-lg font-extrabold text-slate-900">
+                <span>
+                  {locale === "hi" ? "आपका स्कोर:" : "Your Score:"}{" "}
+                  {submission.scorePct}%{" "}
+                  <span className="text-sm font-bold">
+                    ({submission.passed ? "PASSED" : "NEEDS IMPROVEMENT"})
+                  </span>
                 </span>
+                {(!assessment.isBaseline && assessment.enableProctoring) ||
+                submission.proctoringStatus === "FLAGGED" ||
+                submission.proctoringStatus === "AUTO_SUBMITTED" ? (
+                  renderIntegrityBadge(
+                    submission.proctoringStatus ?? "CLEAN",
+                    submission.violationCount ?? 0
+                  )
+                ) : null}
               </div>
-              <div className="text-xs text-slate-600 mt-0.5">
+              <div className="text-xs text-slate-600">
                 {locale === "hi" ? "सबमिट समय:" : "Submitted:"}{" "}
                 {new Date(submission.submittedAt).toLocaleString()}
+                {!assessment.isBaseline && (
+                  <span className="ml-2 font-semibold">
+                    •{" "}
+                    {locale === "hi"
+                      ? `प्रयास ${attemptsUsed} / ${assessment.maxAttempts}`
+                      : `Attempt ${attemptsUsed} of ${assessment.maxAttempts}`}
+                  </span>
+                )}
               </div>
+              {!assessment.isBaseline &&
+                !submission.passed &&
+                attemptsUsed < assessment.maxAttempts &&
+                !assessment.isExpired && (
+                  <div className="text-xs font-medium text-amber-900">
+                    {locale === "hi"
+                      ? "पुनः प्रयास शेष रहने तक सही उत्तर कुंजी छिपी रहती है।"
+                      : "Answer key and explanations remain hidden while retake attempts remain."}
+                  </div>
+                )}
             </div>
           </div>
 
-          {!assessment.isExpired && userRole === "TRAINEE" && (
+          {canRetake && (
             <button
               type="button"
               onClick={() => {
                 setSubmission(null);
                 setAnswers({});
                 setIssuedCertCode(null);
-                setQuestions((prev) =>
-                  prev.map((q) => ({
-                    ...q,
-                    correctIndex: null,
-                    explanation: null,
-                  }))
+                setViolationCount(0);
+                setWarningBanner(null);
+                violationCountRef.current = 0;
+                violationLogsRef.current = [];
+                autoSubmittedRef.current = false;
+                setQuestions(
+                  withDefaultOptionOrder(
+                    assessment.questions.map((q) => ({
+                      ...q,
+                      correctIndex: null,
+                      explanation: null,
+                    }))
+                  )
                 );
                 setSecondsLeft(assessment.durationMin * 60);
+                setExamStarted(!isProctored);
               }}
-              className="px-4 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-100 cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-100 cursor-pointer shrink-0"
             >
               {locale === "hi" ? "पुनः प्रयास करें" : "Retake Quiz"}
             </button>
           )}
         </div>
       )}
+
+      {/* Pre-Exam Briefing Gate for Proctored Assessments */}
+      {isProctored &&
+        !examStarted &&
+        !submission &&
+        !assessment.isExpired &&
+        !attemptsExhausted && (
+          <div className="bg-white rounded-2xl border-2 border-[#0c2d57]/20 p-6 sm:p-8 shadow-sm space-y-5">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-xl bg-blue-50 text-[#0c2d57] shrink-0">
+                <ShieldCheck className="w-6 h-6" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-[#0c2d57]">
+                  {locale === "hi"
+                    ? "प्रॉक्टर्ड परीक्षा अखंडता नियम"
+                    : "Proctored Assessment Integrity Briefing"}
+                </h2>
+                <p className="text-xs text-slate-600 mt-1">
+                  {locale === "hi"
+                    ? "परीक्षा शुरू करने से पहले कृपया निम्नलिखित नियमों की समीक्षा करें। सभी कैमरा जांच आपके ब्राउज़र में स्थानीय रूप से चलती हैं।"
+                    : "Please review these examination rules before starting. All webcam checks run locally on your device."}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3 text-xs">
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-1">
+                <div className="font-bold text-slate-900">
+                  {locale === "hi" ? "1. पूर्ण-स्क्रीन लॉक" : "1. Fullscreen Lock"}
+                </div>
+                <p className="text-slate-600">
+                  {locale === "hi"
+                    ? "परीक्षा शुरू होते ही ब्राउज़र पूर्ण-स्क्रीन मोड में खुलेगा। समय से पहले बाहर निकलना लॉग किया जाएगा।"
+                    : "The exam opens in fullscreen mode. Exiting fullscreen early triggers an integrity strike."}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-1">
+                <div className="font-bold text-slate-900">
+                  {locale === "hi"
+                    ? "2. 3-स्ट्राइक टैब-स्विच स्वतः सबमिट"
+                    : "2. 3-Strike Tab-Switch Auto-Submit"}
+                </div>
+                <p className="text-slate-600">
+                  {locale === "hi"
+                    ? "टैब बदलने या विंडो फोकस खोने पर चेतावनी मिलेगी। 3 चेतावनियों पर परीक्षा स्वतः सबमिट हो जाएगी।"
+                    : "Switching tabs or losing window focus adds a strike. At Strike 3, your answers auto-submit."}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-1">
+                <div className="font-bold text-slate-900">
+                  {locale === "hi"
+                    ? "3. कॉपी / पेस्ट अक्षम"
+                    : "3. Copy / Paste Disabled"}
+                </div>
+                <p className="text-slate-600">
+                  {locale === "hi"
+                    ? "प्रश्नों के लिए टेक्स्ट चयन, राइट-क्लिक, कॉपी/पेस्ट और देवटूल्स शॉर्टकट अक्षम रहेंगे।"
+                    : "Text selection, right-click, copy/cut/paste, and DevTools shortcuts are blocked during the attempt."}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-1">
+                <div className="font-bold text-slate-900">
+                  {locale === "hi"
+                    ? "4. ऑन-डिवाइस MediaPipe फेस जांच"
+                    : "4. On-Device MediaPipe Face Check"}
+                </div>
+                <p className="text-slate-600">
+                  {assessment.requireWebcam
+                    ? locale === "hi"
+                      ? "ऑन-डिवाइस Edge ML जांचता है कि कैमरे में केवल आपका चेहरा दिखाई दे। कोई भी वीडियो फ्रेम अपलोड नहीं होता।"
+                      : "On-device Edge ML verifies 1 face in view. Zero video frames are ever uploaded to any server."
+                    : locale === "hi"
+                    ? "इस परीक्षा में वेबकैम वैकल्पिक है — ब्राउज़र प्रॉक्टरिंग सक्रिय रहेगी।"
+                    : "Webcam check is not required for this exam — browser-only proctoring is active."}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <div className="text-xs text-slate-600">
+                {locale === "hi"
+                  ? `अवधि: ${assessment.durationMin} मिनट • शेष प्रयास: ${
+                      assessment.maxAttempts - attemptsUsed
+                    }`
+                  : `Duration: ${assessment.durationMin} min • Remaining attempts: ${
+                      assessment.maxAttempts - attemptsUsed
+                    }`}
+              </div>
+              <button
+                type="button"
+                onClick={handleStartProctoredExam}
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#0c2d57] hover:bg-[#133e75] text-white font-semibold text-sm shadow-sm cursor-pointer"
+              >
+                <ShieldCheck className="w-4 h-4" />
+                <span>
+                  {locale === "hi"
+                    ? "प्रॉक्टर्ड परीक्षा शुरू करें"
+                    : "Start Proctored Exam"}
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
 
       {/* Baseline Skill Gap & Personalized Recommendations Output */}
       {issuedCertCode && (
@@ -470,119 +1050,150 @@ export function AssessmentPlayerClient({
         </div>
       )}
 
-      {/* Questions List (Interactive for Trainee, Answer Key for Review / Trainer) */}
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {questions.map((q, idx) => {
-          const opts = locale === "hi" ? q.optionsHi : q.options;
-          const selected = answers[q.id];
-          return (
-            <div
-              key={q.id}
-              className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#154c8a]">
-                  Q{idx + 1}
-                  {q.competencyTitle
-                    ? ` • ${
-                        locale === "hi"
-                          ? q.competencyTitleHi
-                          : q.competencyTitle
-                      }`
-                    : ""}
-                </span>
-                {submission && q.correctIndex !== null && (
-                  <span
-                    className={`inline-flex items-center gap-1 text-xs font-bold ${
-                      selected === q.correctIndex
-                        ? "text-emerald-700"
-                        : "text-red-700"
-                    }`}
-                  >
-                    {selected === q.correctIndex ? (
-                      <>
-                        <CheckCircle2 className="w-4 h-4" />
-                        Correct
-                      </>
-                    ) : (
-                      <>
-                        <XCircle className="w-4 h-4" />
-                        Incorrect
-                      </>
-                    )}
+      {/* Questions List (hidden on Trainee view while waiting at Pre-Exam Briefing Gate) */}
+      {(userRole !== "TRAINEE" ||
+        !isProctored ||
+        examStarted ||
+        Boolean(submission) ||
+        assessment.isExpired ||
+        attemptsExhausted) && (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {questions.map((q, idx) => {
+            const opts = locale === "hi" ? q.optionsHi : q.options;
+            const optionOrder =
+              q.optionOrder && q.optionOrder.length === opts.length
+                ? q.optionOrder
+                : opts.map((_, i) => i);
+            const selected = answers[q.id];
+
+            return (
+              <div
+                key={q.id}
+                className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#154c8a]">
+                    Q{idx + 1}
+                    {q.competencyTitle
+                      ? ` • ${
+                          locale === "hi"
+                            ? q.competencyTitleHi
+                            : q.competencyTitle
+                        }`
+                      : ""}
                   </span>
+                  {submission && q.correctIndex !== null && (
+                    <span
+                      className={`inline-flex items-center gap-1 text-xs font-bold ${
+                        selected === q.correctIndex
+                          ? "text-emerald-700"
+                          : "text-red-700"
+                      }`}
+                    >
+                      {selected === q.correctIndex ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4" />
+                          Correct
+                        </>
+                      ) : (
+                        <>
+                          <XCircle className="w-4 h-4" />
+                          Incorrect
+                        </>
+                      )}
+                    </span>
+                  )}
+                </div>
+
+                <div className="font-semibold text-sm text-slate-900">
+                  {locale === "hi" ? q.promptHi : q.prompt}
+                </div>
+
+                <div className="space-y-2">
+                  {optionOrder.map((origIdx, displayIdx) => {
+                    const opt = opts[origIdx];
+                    const isChosen = selected === origIdx;
+                    const isCorrectOpt = q.correctIndex === origIdx;
+                    let rowStyle = "border-slate-200 hover:bg-slate-50";
+                    if (q.correctIndex !== null) {
+                      if (isCorrectOpt) {
+                        rowStyle = "border-emerald-400 bg-emerald-50";
+                      } else if (isChosen && !isCorrectOpt) {
+                        rowStyle = "border-red-300 bg-red-50";
+                      }
+                    } else if (isChosen) {
+                      rowStyle = "border-[#0c2d57] bg-blue-50";
+                    }
+
+                    return (
+                      <label
+                        key={`${q.id}-${origIdx}-${displayIdx}`}
+                        className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm cursor-pointer transition ${rowStyle}`}
+                      >
+                        <input
+                          type="radio"
+                          name={`q-${q.id}`}
+                          disabled={!canAttempt}
+                          checked={isChosen}
+                          onChange={() =>
+                            setAnswers((prev) => ({
+                              ...prev,
+                              [q.id]: origIdx,
+                            }))
+                          }
+                          className="accent-[#0c2d57]"
+                        />
+                        <span className="text-slate-800">{opt}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                {q.explanation && q.correctIndex !== null && (
+                  <div className="rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2 text-xs text-slate-600">
+                    <strong>
+                      {locale === "hi" ? "व्याख्या:" : "Explanation:"}
+                    </strong>{" "}
+                    {q.explanation}
+                  </div>
                 )}
               </div>
+            );
+          })}
 
-              <div className="font-semibold text-sm text-slate-900">
-                {locale === "hi" ? q.promptHi : q.prompt}
-              </div>
+          {canAttempt && (
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#ea580c] hover:bg-[#c2410c] text-white font-semibold text-sm shadow-sm cursor-pointer disabled:opacity-50"
+            >
+              <ClipboardCheck className="w-4 h-4" />
+              <span>
+                {submitting
+                  ? locale === "hi"
+                    ? "मूल्यांकन हो रहा है..."
+                    : "Grading..."
+                  : locale === "hi"
+                  ? "परीक्षा सबमिट करें"
+                  : "Submit Assessment"}
+              </span>
+            </button>
+          )}
+        </form>
+      )}
 
-              <div className="space-y-2">
-                {opts.map((opt, optIdx) => {
-                  const isChosen = selected === optIdx;
-                  const isCorrectOpt = q.correctIndex === optIdx;
-                  let rowStyle = "border-slate-200 hover:bg-slate-50";
-                  if (q.correctIndex !== null) {
-                    if (isCorrectOpt) {
-                      rowStyle = "border-emerald-400 bg-emerald-50";
-                    } else if (isChosen && !isCorrectOpt) {
-                      rowStyle = "border-red-300 bg-red-50";
-                    }
-                  } else if (isChosen) {
-                    rowStyle = "border-[#0c2d57] bg-blue-50";
-                  }
-
-                  return (
-                    <label
-                      key={optIdx}
-                      className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm cursor-pointer transition ${rowStyle}`}
-                    >
-                      <input
-                        type="radio"
-                        name={`q-${q.id}`}
-                        disabled={!canAttempt}
-                        checked={isChosen}
-                        onChange={() =>
-                          setAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
-                        }
-                        className="accent-[#0c2d57]"
-                      />
-                      <span className="text-slate-800">{opt}</span>
-                    </label>
-                  );
-                })}
-              </div>
-
-              {q.explanation && q.correctIndex !== null && (
-                <div className="rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2 text-xs text-slate-600">
-                  <strong>{locale === "hi" ? "व्याख्या:" : "Explanation:"}</strong>{" "}
-                  {q.explanation}
-                </div>
-              )}
-            </div>
-          );
-        })}
-
-        {canAttempt && (
-          <button
-            type="submit"
-            disabled={submitting}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#ea580c] hover:bg-[#c2410c] text-white font-semibold text-sm shadow-sm cursor-pointer disabled:opacity-50"
-          >
-            <ClipboardCheck className="w-4 h-4" />
-            <span>
-              {submitting
-                ? locale === "hi"
-                  ? "मूल्यांकन हो रहा है..."
-                  : "Grading..."
-                : locale === "hi"
-                ? "परीक्षा सबमिट करें"
-                : "Submit Assessment"}
-            </span>
-          </button>
-        )}
-      </form>
+      {/* On-Device Edge ML Webcam Proctor (active only during live proctored exam with requireWebcam) */}
+      {isProctored && assessment.requireWebcam && (
+        <WebcamProctor
+          active={proctoringLive}
+          locale={locale}
+          onViolation={(type, message) => registerStrike(type, message, false)}
+          onInfo={logProctorInfo}
+          onWebcamActiveChange={(activeState) => {
+            webcamActiveRef.current = activeState;
+          }}
+        />
+      )}
 
       {/* Trainer/Admin Monitoring Table */}
       {userRole !== "TRAINEE" && (
@@ -610,6 +1221,8 @@ export function AssessmentPlayerClient({
                     "Status",
                     "Score (%)",
                     "Result",
+                    "Integrity Status",
+                    "Violations",
                     "Submitted At",
                   ],
                   monitoring.map((r) => [
@@ -621,6 +1234,8 @@ export function AssessmentPlayerClient({
                     r.status,
                     r.scorePct ?? "",
                     r.passed === null ? "" : r.passed ? "PASS" : "FAIL",
+                    r.proctoringStatus ?? "",
+                    r.violationCount,
                     r.submittedAt ?? "",
                   ])
                 )
@@ -649,41 +1264,113 @@ export function AssessmentPlayerClient({
                   <th className="py-3 px-4">
                     {locale === "hi" ? "अंक" : "Score"}
                   </th>
+                  <th className="py-3 px-4">
+                    {locale === "hi" ? "अखंडता" : "Integrity"}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {monitoring.map((row) => (
-                  <tr key={row.userId}>
-                    <td className="py-3 px-4">
-                      <div className="font-semibold text-slate-900">
-                        {locale === "hi" && row.nameHi ? row.nameHi : row.name}
-                      </div>
-                      <div className="text-xs text-slate-500">{row.email}</div>
-                    </td>
-                    <td className="py-3 px-4 text-xs text-slate-600">
-                      <div>{row.department}</div>
-                      <div className="text-slate-400">{row.cadre}</div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                          row.status === "SUBMITTED"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : row.status === "MISSED_DEADLINE"
-                            ? "bg-red-50 text-red-700"
-                            : "bg-amber-50 text-amber-800"
-                        }`}
-                      >
-                        {row.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 font-semibold text-slate-900">
-                      {row.scorePct !== null
-                        ? `${row.scorePct}% (${row.passed ? "PASS" : "FAIL"})`
-                        : "—"}
-                    </td>
-                  </tr>
-                ))}
+                {monitoring.map((row) => {
+                  const isExpanded = expandedRowUserId === row.userId;
+                  const logSummary = row.violationLogs
+                    .map(
+                      (l) =>
+                        `${new Date(l.timestamp).toLocaleTimeString()} [${l.type}] ${l.message}`
+                    )
+                    .join("\n");
+
+                  return (
+                    <React.Fragment key={row.userId}>
+                      <tr>
+                        <td className="py-3 px-4">
+                          <div className="font-semibold text-slate-900">
+                            {locale === "hi" && row.nameHi
+                              ? row.nameHi
+                              : row.name}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {row.email}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 text-xs text-slate-600">
+                          <div>{row.department}</div>
+                          <div className="text-slate-400">{row.cadre}</div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                              row.status === "SUBMITTED"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : row.status === "MISSED_DEADLINE"
+                                ? "bg-red-50 text-red-700"
+                                : "bg-amber-50 text-amber-800"
+                            }`}
+                          >
+                            {row.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 font-semibold text-slate-900">
+                          {row.scorePct !== null
+                            ? `${row.scorePct}% (${row.passed ? "PASS" : "FAIL"})`
+                            : "—"}
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span title={logSummary || undefined}>
+                              {renderIntegrityBadge(
+                                row.proctoringStatus,
+                                row.violationCount
+                              )}
+                            </span>
+                            {row.violationLogs.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedRowUserId(
+                                    isExpanded ? null : row.userId
+                                  )
+                                }
+                                className="text-[11px] font-semibold text-[#0c2d57] hover:underline cursor-pointer"
+                              >
+                                {isExpanded
+                                  ? locale === "hi"
+                                    ? "छिपाएं"
+                                    : "Hide logs"
+                                  : locale === "hi"
+                                  ? "लॉग देखें"
+                                  : "Logs"}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                      {isExpanded && row.violationLogs.length > 0 && (
+                        <tr className="bg-slate-50">
+                          <td colSpan={5} className="px-4 py-3 text-xs">
+                            <div className="font-bold text-slate-700 mb-1.5">
+                              {locale === "hi"
+                                ? "प्रॉक्टरिंग घटना लॉग"
+                                : "Proctoring Event Timeline"}
+                            </div>
+                            <ul className="space-y-1 text-slate-600">
+                              {row.violationLogs.map((log, i) => (
+                                <li key={i} className="flex items-start gap-2">
+                                  <span className="font-mono text-[11px] text-slate-500 shrink-0">
+                                    {new Date(log.timestamp).toLocaleTimeString()}
+                                  </span>
+                                  <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-800 font-mono text-[10px] font-bold shrink-0">
+                                    {log.type}
+                                  </span>
+                                  <span>{log.message}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>

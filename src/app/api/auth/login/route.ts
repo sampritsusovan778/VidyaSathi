@@ -14,6 +14,15 @@ export async function POST(request: Request) {
       .trim()
       .toLowerCase();
     const password = String(body.password || "");
+    const expectedRoleRaw = body.expectedRole
+      ? String(body.expectedRole).trim().toUpperCase()
+      : "";
+    const expectedRole =
+      expectedRoleRaw === "TRAINEE" ||
+      expectedRoleRaw === "TRAINER" ||
+      expectedRoleRaw === "ADMIN"
+        ? expectedRoleRaw
+        : null;
 
     if (!email || !password) {
       return NextResponse.json(
@@ -41,6 +50,15 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Invalid email or password." },
         { status: 401 }
+      );
+    }
+
+    if (expectedRole && user.role !== expectedRole) {
+      return NextResponse.json(
+        {
+          error: `This account belongs to the ${user.role} portal. Please sign in at /login/${user.role.toLowerCase()}.`,
+        },
+        { status: 403 }
       );
     }
 

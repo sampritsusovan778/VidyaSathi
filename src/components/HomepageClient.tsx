@@ -6,6 +6,7 @@ import {
   Award,
   Bell,
   BookOpen,
+  BookOpenCheck,
   Clock,
   Compass,
   FileText,
@@ -156,6 +157,41 @@ export function HomepageClient({
                   </>
                 )}
               </div>
+
+              {!user && (
+                <div className="pt-2 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-slate-300 font-medium mr-1">
+                    {locale === "hi" ? "सीधा पोर्टल प्रवेश:" : "Direct Portals:"}
+                  </span>
+                  <Link
+                    href="/login/trainee"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold transition"
+                  >
+                    <GraduationCap className="w-3.5 h-3.5 text-sky-300" />
+                    <span>
+                      {locale === "hi" ? "प्रशिक्षु पोर्टल" : "Trainee Portal"}
+                    </span>
+                  </Link>
+                  <Link
+                    href="/login/trainer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold transition"
+                  >
+                    <BookOpenCheck className="w-3.5 h-3.5 text-amber-300" />
+                    <span>
+                      {locale === "hi" ? "प्रशिक्षक पोर्टल" : "Trainer Portal"}
+                    </span>
+                  </Link>
+                  <Link
+                    href="/login/admin"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold transition"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>
+                      {locale === "hi" ? "प्रशासक पोर्टल" : "Admin Portal"}
+                    </span>
+                  </Link>
+                </div>
+              )}
             </div>
 
             {/* Live Seeded Metrics Panel */}

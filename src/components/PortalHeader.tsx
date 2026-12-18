@@ -186,7 +186,7 @@ export function PortalHeader({ user }: { user: HeaderUser | null }) {
                 <Link
                   href="/login"
                   className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium transition ${
-                    pathname === "/login"
+                    pathname.startsWith("/login")
                       ? "bg-[#0c2d57] text-white"
                       : "text-slate-700 hover:bg-slate-100"
                   }`}
@@ -196,7 +196,11 @@ export function PortalHeader({ user }: { user: HeaderUser | null }) {
                 </Link>
                 <Link
                   href="/signup"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-sm font-semibold bg-[#ea580c] text-white hover:bg-[#c2410c] transition shadow-sm"
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-sm font-semibold transition shadow-sm ${
+                    pathname.startsWith("/signup")
+                      ? "bg-[#c2410c] text-white ring-2 ring-[#ea580c]/30"
+                      : "bg-[#ea580c] text-white hover:bg-[#c2410c]"
+                  }`}
                 >
                   <UserPlus className="w-4 h-4" />
                   <span>{t.navSignup}</span>
@@ -255,14 +259,22 @@ export function PortalHeader({ user }: { user: HeaderUser | null }) {
                 <Link
                   href="/login"
                   onClick={() => setMobileOpen(false)}
-                  className="block px-3 py-2 rounded-md text-sm font-medium text-slate-800 hover:bg-slate-100"
+                  className={`block px-3 py-2 rounded-md text-sm font-medium ${
+                    pathname.startsWith("/login")
+                      ? "bg-[#0c2d57] text-white"
+                      : "text-slate-800 hover:bg-slate-100"
+                  }`}
                 >
                   {t.navLogin}
                 </Link>
                 <Link
                   href="/signup"
                   onClick={() => setMobileOpen(false)}
-                  className="block px-3 py-2 rounded-md text-sm font-semibold bg-[#ea580c] text-white"
+                  className={`block px-3 py-2 rounded-md text-sm font-semibold text-white ${
+                    pathname.startsWith("/signup")
+                      ? "bg-[#c2410c]"
+                      : "bg-[#ea580c]"
+                  }`}
                 >
                   {t.navSignup}
                 </Link>

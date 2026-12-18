@@ -2,6 +2,22 @@ import { NextResponse } from "next/server";
 import { requireApprovedUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
+export interface ViolationLogEntry {
+  timestamp: string;
+  type: string;
+  message: string;
+}
+
+function parseViolationLogs(raw: string | null | undefined): ViolationLogEntry[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> }
@@ -38,17 +54,23 @@ export async function GET(
   );
 
   if (user.role === "TRAINEE") {
-    const latestSubmission = await prisma.submission.findFirst({
+    const traineeSubmissions = await prisma.submission.findMany({
       where: { userId: user.id, assessmentId: assessment.id },
       orderBy: { submittedAt: "desc" },
     });
 
-    const canRevealAnswers = Boolean(latestSubmission);
+    const attemptsUsed = traineeSubmissions.length;
+    const latestSubmission = traineeSubmissions[0] ?? null;
+    const hasPassed = traineeSubmissions.some((s) => s.passed);
+    const canRevealAnswers = assessment.isBaseline
+      ? Boolean(latestSubmission)
+      : Boolean(hasPassed || attemptsUsed >= assessment.maxAttempts || isExpired);
 
     return NextResponse.json({
       assessment: {
         ...assessment,
         isExpired,
+        attemptsUsed,
         questions: assessment.questions.map((q) => ({
           id: q.id,
           orderIndex: q.orderIndex,
@@ -62,7 +84,14 @@ export async function GET(
             : {}),
         })),
       },
-      submission: latestSubmission,
+      attemptsUsed,
+      maxAttempts: assessment.maxAttempts,
+      submission: latestSubmission
+        ? {
+            ...latestSubmission,
+            violationLogs: parseViolationLogs(latestSubmission.violationLogsJson),
+          }
+        : null,
     });
   }
 
@@ -112,6 +141,11 @@ export async function GET(
       scorePct: sub?.scorePct ?? null,
       passed: sub?.passed ?? null,
       submittedAt: sub?.submittedAt.toISOString() ?? null,
+      proctoringStatus: sub?.proctoringStatus ?? null,
+      violationCount: sub?.violationCount ?? 0,
+      autoSubmitted: sub?.autoSubmitted ?? false,
+      webcamActive: sub?.webcamActive ?? false,
+      violationLogs: sub ? parseViolationLogs(sub.violationLogsJson) : [],
     };
   });
 

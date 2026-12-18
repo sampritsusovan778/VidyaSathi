@@ -3,6 +3,18 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { AssessmentPlayerClient } from "@/components/AssessmentPlayerClient";
 
+function parseViolationLogs(
+  raw: string | null | undefined
+): Array<{ timestamp: string; type: string; message: string }> {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export const dynamic = "force-dynamic";
 
 export default async function AssessmentPage({
@@ -38,7 +50,20 @@ export default async function AssessmentPage({
       new Date() > assessment.deadline
   );
 
-  let latestSubmission = null;
+  let latestSubmission: {
+    id: string;
+    scorePct: number;
+    passed: boolean;
+    answers: Record<string, number>;
+    submittedAt: string;
+    violationCount: number;
+    proctoringStatus: string;
+    autoSubmitted: boolean;
+    webcamActive: boolean;
+    violationLogs: Array<{ timestamp: string; type: string; message: string }>;
+  } | null = null;
+  let attemptsUsed = 0;
+  let hasPassed = false;
   let monitoring: Array<{
     userId: string;
     name: string;
@@ -50,13 +75,21 @@ export default async function AssessmentPage({
     scorePct: number | null;
     passed: boolean | null;
     submittedAt: string | null;
+    proctoringStatus: string | null;
+    violationCount: number;
+    autoSubmitted: boolean;
+    webcamActive: boolean;
+    violationLogs: Array<{ timestamp: string; type: string; message: string }>;
   }> = [];
 
   if (user.role === "TRAINEE") {
-    const sub = await prisma.submission.findFirst({
+    const traineeSubs = await prisma.submission.findMany({
       where: { userId: user.id, assessmentId: assessment.id },
       orderBy: { submittedAt: "desc" },
     });
+    attemptsUsed = traineeSubs.length;
+    hasPassed = traineeSubs.some((s) => s.passed);
+    const sub = traineeSubs[0] ?? null;
     if (sub) {
       latestSubmission = {
         id: sub.id,
@@ -64,6 +97,11 @@ export default async function AssessmentPage({
         passed: sub.passed,
         answers: JSON.parse(sub.answersJson) as Record<string, number>,
         submittedAt: sub.submittedAt.toISOString(),
+        violationCount: sub.violationCount,
+        proctoringStatus: sub.proctoringStatus,
+        autoSubmitted: sub.autoSubmitted,
+        webcamActive: sub.webcamActive,
+        violationLogs: parseViolationLogs(sub.violationLogsJson),
       };
     }
   } else {
@@ -96,11 +134,22 @@ export default async function AssessmentPage({
         scorePct: s?.scorePct ?? null,
         passed: s?.passed ?? null,
         submittedAt: s?.submittedAt.toISOString() ?? null,
+        proctoringStatus: s?.proctoringStatus ?? null,
+        violationCount: s?.violationCount ?? 0,
+        autoSubmitted: s?.autoSubmitted ?? false,
+        webcamActive: s?.webcamActive ?? false,
+        violationLogs: s ? parseViolationLogs(s.violationLogsJson) : [],
       };
     });
   }
 
-  const revealAnswers = user.role !== "TRAINEE" || Boolean(latestSubmission);
+  const revealAnswers =
+    user.role !== "TRAINEE" ||
+    (assessment.isBaseline
+      ? Boolean(latestSubmission)
+      : Boolean(
+          hasPassed || attemptsUsed >= assessment.maxAttempts || isExpired
+        ));
 
   return (
     <AssessmentPlayerClient
@@ -117,6 +166,10 @@ export default async function AssessmentPage({
         durationMin: assessment.durationMin,
         deadline: assessment.deadline ? assessment.deadline.toISOString() : null,
         isExpired,
+        enableProctoring: assessment.enableProctoring,
+        requireWebcam: assessment.requireWebcam,
+        maxAttempts: assessment.maxAttempts,
+        attemptsUsed,
         courseId: assessment.courseId,
         courseTitle: assessment.course?.title ?? null,
         courseTitleHi: assessment.course?.titleHi ?? null,
