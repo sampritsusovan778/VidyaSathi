@@ -60,6 +60,13 @@ interface SubmissionData {
 
 const MAX_STRIKES = 3;
 
+type PrivacyShieldReason =
+  | "WINDOW_BLUR"
+  | "TAB_SWITCH"
+  | "FULLSCREEN_EXIT"
+  | "PRINT_SCREEN"
+  | "PRINT_ATTEMPT";
+
 function createSeededRng(seedStr: string) {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < seedStr.length; i++) {
@@ -185,6 +192,8 @@ export function AssessmentPlayerClient({
   // Proctoring state (kept in React state + refs with zero mid-exam network calls)
   const [violationCount, setViolationCount] = useState(0);
   const [warningBanner, setWarningBanner] = useState<string | null>(null);
+  const [privacyShieldReason, setPrivacyShieldReason] =
+    useState<PrivacyShieldReason | null>(null);
   const [expandedRowUserId, setExpandedRowUserId] = useState<string | null>(
     null
   );
@@ -234,6 +243,7 @@ export function AssessmentPlayerClient({
       submittingRef.current = true;
       examActiveRef.current = false;
       isEndingExamRef.current = true;
+      setPrivacyShieldReason(null);
       setError(null);
       setSubmitting(true);
 
@@ -415,7 +425,10 @@ export function AssessmentPlayerClient({
 
   // Browser Lock listeners during active proctored exam (uses refs to avoid stale closures)
   useEffect(() => {
-    if (!proctoringLive) return;
+    if (!proctoringLive) {
+      setPrivacyShieldReason(null);
+      return;
+    }
 
     examActiveRef.current = true;
     wasFullscreenRef.current = Boolean(document.fullscreenElement);
@@ -424,30 +437,75 @@ export function AssessmentPlayerClient({
       e.preventDefault();
     };
 
+    const triggerScreenCaptureShield = (reason: "PRINT_SCREEN" | "PRINT_ATTEMPT", msg: string) => {
+      setPrivacyShieldReason(reason);
+      registerStrikeRef.current(
+        reason === "PRINT_ATTEMPT" ? "PRINT_ATTEMPT" : "SCREEN_CAPTURE_ATTEMPT",
+        msg,
+        true
+      );
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
       if (
         ((e.ctrlKey || e.metaKey) && (key === "c" || key === "v" || key === "x")) ||
-        e.key === "F12" ||
-        e.key === "PrintScreen"
+        e.key === "F12"
       ) {
         e.preventDefault();
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && key === "p") {
+        e.preventDefault();
+        triggerScreenCaptureShield(
+          "PRINT_ATTEMPT",
+          "Print / PDF export shortcut blocked during exam."
+        );
+        return;
+      }
+
+      if (
+        e.key === "PrintScreen" ||
+        (e.metaKey && e.shiftKey && (key === "s" || key === "3" || key === "4" || key === "5"))
+      ) {
+        e.preventDefault();
+        triggerScreenCaptureShield(
+          "PRINT_SCREEN",
+          "Screen capture shortcut detected during exam."
+        );
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.key === "PrintScreen") {
+        e.preventDefault();
+        triggerScreenCaptureShield(
+          "PRINT_SCREEN",
+          "PrintScreen key detected during exam."
+        );
       }
     };
 
     const handleVisibilityChange = () => {
       if (isEndingExamRef.current) return;
       if (document.hidden) {
+        setPrivacyShieldReason("TAB_SWITCH");
         registerStrikeRef.current(
           "TAB_SWITCH",
           "Switched browser tab or minimized window during exam.",
           true
+        );
+      } else if (document.hasFocus()) {
+        setPrivacyShieldReason((prev) =>
+          prev === "TAB_SWITCH" || prev === "WINDOW_BLUR" ? null : prev
         );
       }
     };
 
     const handleWindowBlur = () => {
       if (isEndingExamRef.current) return;
+      setPrivacyShieldReason((prev) => prev ?? "WINDOW_BLUR");
       registerStrikeRef.current(
         "WINDOW_BLUR",
         "Exam window lost focus during active attempt.",
@@ -455,14 +513,26 @@ export function AssessmentPlayerClient({
       );
     };
 
+    const handleWindowFocus = () => {
+      if (!document.hidden) {
+        setPrivacyShieldReason((prev) =>
+          prev === "WINDOW_BLUR" || prev === "TAB_SWITCH" ? null : prev
+        );
+      }
+    };
+
     const handleFullscreenChange = () => {
       const currentlyFullscreen = Boolean(document.fullscreenElement);
       if (currentlyFullscreen) {
         wasFullscreenRef.current = true;
+        setPrivacyShieldReason((prev) =>
+          prev === "FULLSCREEN_EXIT" ? null : prev
+        );
         return;
       }
       if (wasFullscreenRef.current && !isEndingExamRef.current) {
         wasFullscreenRef.current = false;
+        setPrivacyShieldReason("FULLSCREEN_EXIT");
         registerStrikeRef.current(
           "FULLSCREEN_EXIT",
           "Exited fullscreen mode before completing the exam.",
@@ -471,13 +541,24 @@ export function AssessmentPlayerClient({
       }
     };
 
+    const handleBeforePrint = () => {
+      if (isEndingExamRef.current) return;
+      triggerScreenCaptureShield(
+        "PRINT_ATTEMPT",
+        "Print / PDF export attempt detected during exam."
+      );
+    };
+
     document.addEventListener("contextmenu", preventAction);
     document.addEventListener("copy", preventAction);
     document.addEventListener("cut", preventAction);
     document.addEventListener("paste", preventAction);
     document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("keyup", handleKeyUp);
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("blur", handleWindowBlur);
+    window.addEventListener("focus", handleWindowFocus);
+    window.addEventListener("beforeprint", handleBeforePrint);
     document.addEventListener("fullscreenchange", handleFullscreenChange);
 
     return () => {
@@ -486,9 +567,13 @@ export function AssessmentPlayerClient({
       document.removeEventListener("cut", preventAction);
       document.removeEventListener("paste", preventAction);
       document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("keyup", handleKeyUp);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("blur", handleWindowBlur);
+      window.removeEventListener("focus", handleWindowFocus);
+      window.removeEventListener("beforeprint", handleBeforePrint);
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      setPrivacyShieldReason(null);
     };
   }, [proctoringLive]);
 
@@ -514,6 +599,7 @@ export function AssessmentPlayerClient({
     lastStrikeAtRef.current = 0;
     setViolationCount(0);
     setWarningBanner(null);
+    setPrivacyShieldReason(null);
     setAnswers({});
     setSecondsLeft(assessment.durationMin * 60);
     setQuestions(
@@ -830,6 +916,7 @@ export function AssessmentPlayerClient({
                 setIssuedCertCode(null);
                 setViolationCount(0);
                 setWarningBanner(null);
+                setPrivacyShieldReason(null);
                 examActiveRef.current = false;
                 isEndingExamRef.current = false;
                 strikesRef.current = 0;
@@ -907,13 +994,13 @@ export function AssessmentPlayerClient({
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-1">
                 <div className="font-bold text-slate-900">
                   {locale === "hi"
-                    ? "3. कॉपी / पेस्ट अक्षम"
-                    : "3. Copy / Paste Disabled"}
+                    ? "3. कॉपी / स्क्रीन-कैप्चर गोपनीयता शील्ड"
+                    : "3. Copy / Screen-Capture Privacy Shield"}
                 </div>
                 <p className="text-slate-600">
                   {locale === "hi"
-                    ? "प्रश्नों के लिए टेक्स्ट चयन, राइट-क्लिक, कॉपी/पेस्ट और देवटूल्स शॉर्टकट अक्षम रहेंगे।"
-                    : "Text selection, right-click, copy/cut/paste, and DevTools shortcuts are blocked during the attempt."}
+                    ? "कॉपी/पेस्ट, प्रिंट, स्क्रीनशॉट शॉर्टकट और देवटूल्स अक्षम हैं; फोकस खोने या कैप्चर प्रयास पर प्रश्न स्वतः छिप जाएंगे।"
+                    : "Copy/paste, printing, screenshot shortcuts, and DevTools are blocked; questions automatically hide if focus is lost or capture is attempted."}
                 </p>
               </div>
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-1">
@@ -1077,14 +1164,100 @@ export function AssessmentPlayerClient({
         </div>
       )}
 
-      {/* Questions List (hidden on Trainee view while waiting at Pre-Exam Briefing Gate) */}
+      {/* Print-only block notice when user tries to print/export PDF during proctored exam */}
+      {proctoringLive && (
+        <div className="proctored-print-blocked-notice rounded-2xl border-2 border-red-500 bg-slate-950 text-white p-8 text-center">
+          <h2 className="text-lg font-bold">
+            {locale === "hi"
+              ? "प्रॉक्टर्ड परीक्षा सामग्री मुद्रण के लिए अवरुद्ध है"
+              : "Proctored Exam Content Hidden from Print / Export"}
+          </h2>
+          <p className="text-sm text-slate-300 mt-2">
+            {locale === "hi"
+              ? "सक्रिय परीक्षा के दौरान प्रश्न और विकल्प मुद्रित या PDF में सहेजे नहीं जा सकते।"
+              : "Assessment questions and options cannot be printed or exported to PDF while an exam is active."}
+          </p>
+        </div>
+      )}
+
+      {/* Privacy Blackout Shield when focus is lost, fullscreen exited, or capture/print attempted */}
+      {proctoringLive && privacyShieldReason && (
+        <div className="rounded-2xl bg-slate-950 text-white border-2 border-red-500 p-8 shadow-xl text-center space-y-4">
+          <div className="mx-auto w-12 h-12 rounded-full bg-red-500/20 border border-red-400 flex items-center justify-center">
+            <Lock className="w-6 h-6 text-red-400" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-bold">
+              {locale === "hi"
+                ? "गोपनीयता शील्ड सक्रिय — परीक्षा प्रश्न छिपाए गए हैं"
+                : "Privacy Blackout Shield Active — Questions Hidden"}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-300 max-w-xl mx-auto">
+              {privacyShieldReason === "FULLSCREEN_EXIT"
+                ? locale === "hi"
+                  ? "आप पूर्ण-स्क्रीन मोड से बाहर आ गए हैं। प्रश्नों को पुनः देखने के लिए पूर्ण-स्क्रीन मोड में वापस जाएं।"
+                  : "You exited fullscreen mode. Re-enter fullscreen to view the exam questions again."
+                : privacyShieldReason === "PRINT_SCREEN" ||
+                  privacyShieldReason === "PRINT_ATTEMPT"
+                ? locale === "hi"
+                  ? "स्क्रीन-कैप्चर या प्रिंट प्रयास का पता चला है। अखंडता सुरक्षा के लिए प्रश्न अस्थायी रूप से छिपा दिए गए हैं।"
+                  : "A screen-capture or print attempt was detected. Questions have been hidden for exam integrity."
+                : locale === "hi"
+                ? "परीक्षा विंडो से बाहर फोकस जाने या टैब बदलने के कारण प्रश्न छिपा दिए गए हैं।"
+                : "Questions are hidden while the exam window is unfocused or inactive."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (
+                privacyShieldReason === "FULLSCREEN_EXIT" &&
+                typeof document !== "undefined" &&
+                document.documentElement.requestFullscreen &&
+                !document.fullscreenElement
+              ) {
+                document.documentElement
+                  .requestFullscreen()
+                  .then(() => {
+                    wasFullscreenRef.current = true;
+                    setPrivacyShieldReason(null);
+                  })
+                  .catch(() => {
+                    setPrivacyShieldReason(null);
+                  });
+                return;
+              }
+              setPrivacyShieldReason(null);
+            }}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#ea580c] hover:bg-[#c2410c] text-white text-xs font-semibold cursor-pointer"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>
+              {privacyShieldReason === "FULLSCREEN_EXIT"
+                ? locale === "hi"
+                  ? "पूर्ण-स्क्रीन में वापस जाएं और परीक्षा जारी रखें"
+                  : "Re-enter Fullscreen & Resume Exam"
+                : locale === "hi"
+                ? "परीक्षा पुनः शुरू करें"
+                : "Resume Exam"}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Questions List (hidden on Trainee view while waiting at Pre-Exam Briefing Gate or during Privacy Blackout) */}
       {(userRole !== "TRAINEE" ||
         !isProctored ||
         examStarted ||
         Boolean(submission) ||
         assessment.isExpired ||
         attemptsExhausted) && (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form
+          onSubmit={handleSubmit}
+          className={`${proctoringLive ? "proctored-exam-protected " : ""}${
+            proctoringLive && privacyShieldReason ? "hidden" : "space-y-4"
+          }`}
+        >
           {questions.map((q, idx) => {
             const opts = locale === "hi" ? q.optionsHi : q.options;
             const optionOrder =
